@@ -74,10 +74,102 @@ async function fetchPlain(path) {
 
 // ---------- state kept on this phone ----------
 const S = store.get('tabi:state', {});
-S.done ??= {}; S.todo ??= {}; S.idea ??= {}; S.my ??= { book: [], buy: [], do: [] }; S.myDone ??= {}; S.wishes ??= [];
+S.my ??= { book: [], buy: [], do: [] }; S.myDone ??= {};
 const save = () => store.set('tabi:state', S);
 
-let D; // trip data
+let D; // trip data, with everyone's changes applied
+let BASE = ''; // the trip as last built from the sheet
+let SH = { idea: {}, todo: {}, wishes: [] }; // shared picks, ticks and wishes
+const outbox = store.get('tabi:outbox', []); // changes not yet sent
+let remote = store.get('tabi:remote', []); // changes everyone has made
+const who = () => store.get('tabi:who', '');
+const bridge = () => (D?.config?.bridge?.url ? D.config.bridge : null);
+const hm = (t) => /^\d\d:\d\d$/.test(t || '') ? t : '';
+function placeStop(day, stop) {
+  const i = day.stops.indexOf(stop); if (i >= 0) day.stops.splice(i, 1);
+  let at = day.stops.findIndex(x => x.nextDay || (stop.t && x.t && x.t > stop.t));
+  if (at < 0) at = day.stops.length;
+  day.stops.splice(at, 0, stop);
+}
+function findStop(key) { for (const d of D.days) { const st = d.stops.find(x => x.key === key); if (st) return [d, st]; } return []; }
+function applyChange(c) {
+  const x = c.data || {};
+  if (c.kind === 'idea') (SH.idea[c.item] ??= {})[c.who] = x.status || '';
+  else if (c.kind === 'todo') SH.todo[c.item] = !!x.done;
+  else if (c.kind === 'wish') SH.wishes.push({ id: c.id, text: c.item, who: c.who });
+  else if (c.kind === 'wishDel') SH.wishes = SH.wishes.filter(w => w.id !== c.item);
+  else if (c.kind === 'stopAdd') {
+    const d = D.days.find(d => d.id === x.day);
+    if (d) placeStop(d, { key: c.id, time: x.time || '', t: hm(x.time), plan: c.item, place: x.place || c.item, getting: '', note: x.note || '', optional: false, by: c.who });
+  } else if (c.kind === 'stopEdit') {
+    const [d, st] = findStop(c.item); if (!st) return;
+    for (const k of ['time', 'plan', 'place', 'note']) if (typeof x[k] === 'string') st[k] = x[k];
+    if (typeof x.time === 'string') { st.t = hm(x.time) || st.t; placeStop(d, st); }
+    st.by = c.who;
+  } else if (c.kind === 'stopDel') { const [d, st] = findStop(c.item); if (st) d.stops.splice(d.stops.indexOf(st), 1); }
+}
+function rebuild() {
+  D = JSON.parse(BASE);
+  D.files ??= []; D.ideas ??= []; D.backups ??= []; D.config ??= {};
+  D.days.forEach(d => d.stops.forEach((st, i) => { st.key = `${d.id}:${i}`; }));
+  SH = { idea: {}, todo: {}, wishes: [] };
+  const seen = new Set(remote.map(r => r.id));
+  for (const c of [...remote, ...outbox.filter(o => !seen.has(o.id))]) { try { applyChange(c); } catch { /* skip a bad row */ } }
+}
+async function flush() {
+  const b = bridge(); if (!b || !outbox.length) return;
+  try {
+    const r = await fetch(b.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ t: b.t, changes: outbox }) });
+    const j = await r.json(); if (!j.ok) return;
+    remote.push(...outbox.filter(o => !remote.some(r => r.id === o.id))); outbox.length = 0;
+    store.set('tabi:outbox', outbox); store.set('tabi:remote', remote);
+  } catch { /* stays in the outbox and goes next time */ }
+}
+async function pull() {
+  const b = bridge(); if (!b) return;
+  try {
+    const j = await (await fetch(`${b.url}?t=${encodeURIComponent(b.t)}&_=${Date.now()}`)).json();
+    if (!j.ok) return;
+    remote = j.changes; store.set('tabi:remote', remote);
+    const before = JSON.stringify([D.days, SH]); rebuild();
+    if (JSON.stringify([D.days, SH]) !== before && !layers.length && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName || '')) render();
+  } catch { /* offline: keep what we have */ }
+}
+function emit(kind, item, data) {
+  outbox.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8), who: who() || 'Someone', kind, item, data: data || {} });
+  store.set('tabi:outbox', outbox); rebuild(); flush();
+}
+function askWho(then) {
+  if (who()) return then();
+  const sheet = h('div', { class: 'sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Who is using this phone?' },
+    h('div', { class: 'grab' }), h('div', { class: 'top' }, h('h2', {}, 'Who is using this phone?'), closeBtn()),
+    h('p', { class: 'muted', style: 'margin-top:6px' }, 'So the family can see who added or picked what. Asked once.'),
+    h('div', { class: 'acts', style: 'flex-direction:column' }, D.meta.travellers.map(n => h('button', { class: 'btn', style: 'flex:none', onclick: () => {
+      store.set('tabi:who', n); closeLayer(); setTimeout(then, 60); } }, n))));
+  const scrim = h('div', { class: 'scrim', onclick: (e) => { if (e.target === scrim) closeLayer(); } }, sheet); openLayer(scrim);
+}
+function stopForm(day, stop, preset) {
+  const f = { time: stop?.t || preset?.time || '', plan: stop?.plan || preset?.plan || '', place: stop?.place || preset?.place || '', note: stop?.note || '' };
+  let dsel = day.id;
+  const inp = (label, key, attrs) => h('label', { class: 'field' }, h('span', {}, label),
+    h(attrs?.rows ? 'textarea' : 'input', { ...attrs, value: f[key], oninput: (e) => { f[key] = e.target.value; } }, attrs?.rows ? f[key] : null));
+  const save = () => {
+    if (!f.plan.trim()) return toast('Say what the stop is first');
+    if (stop) emit('stopEdit', stop.key, { time: f.time, plan: f.plan.trim(), place: f.place.trim() || stop.place, note: f.note.trim() });
+    else emit('stopAdd', f.plan.trim(), { day: dsel, time: f.time, place: f.place.trim(), note: f.note.trim() });
+    closeLayer(); if (!stop) dayId = dsel; setTimeout(() => { render(); toast(stop ? 'Saved' : 'Added to the plan'); }, 80);
+  };
+  const sheet = h('div', { class: 'sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': stop ? 'Change this stop' : 'Add a stop' },
+    h('div', { class: 'grab' }), h('div', { class: 'top' }, h('h2', {}, stop ? 'Change this stop' : 'Add a stop'), closeBtn()),
+    stop ? null : h('label', { class: 'field' }, h('span', {}, 'Day'), h('select', { onchange: (e) => { dsel = e.target.value; } },
+      D.days.map(d => h('option', { value: d.id, selected: d.id === day.id }, `${fmtDate(d.date)} · ${d.title}`)))),
+    inp('Around what time (optional)', 'time', { type: 'time' }),
+    inp('What', 'plan', { type: 'text', placeholder: 'Coffee at a kissaten', enterkeyhint: 'next' }),
+    inp('Where (name of the place)', 'place', { type: 'text', placeholder: 'Used for the Map button' }),
+    inp('Note (optional)', 'note', { rows: 2 }),
+    h('div', { class: 'acts' }, h('button', { class: 'btn pri', onclick: save }, stop ? 'Save' : 'Add to the plan')));
+  const scrim = h('div', { class: 'scrim', onclick: (e) => { if (e.target === scrim) closeLayer(); } }, sheet); openLayer(scrim);
+}
 let view = store.get('tabi:view', 'today');
 let dayId = null;
 
@@ -157,6 +249,12 @@ function placeSheet(name, stop) {
       ext(mapUrl(name), 'btn pri', svg('pin'), 'Map'),
       ext(dirUrl(name), 'btn', svg('dir'), 'Directions'),
       h('button', { class: 'btn', onclick: () => showDriver(name) }, svg('van'), 'Show driver')),
+    stop?.key ? h('div', { class: 'acts' },
+      h('button', { class: 'btn ghost sm', onclick: () => askWho(() => { const [d] = findStop(stop.key); closeLayer(); setTimeout(() => stopForm(d, stop), 80); }) }, 'Change time or details'),
+      (() => { let armed = false; const b = h('button', { class: 'btn ghost sm', onclick: () => {
+        if (!armed) { armed = true; b.textContent = 'Tap again to remove'; return; }
+        askWho(() => { emit('stopDel', stop.key); closeLayer(); setTimeout(() => { render(); toast('Removed from the plan'); }, 80); }); } }, 'Remove from plan'); return b; })()) : null,
+    stop?.by ? h('p', { class: 'note-local' }, `Last changed by ${stop.by}.`) : null,
     info?.nearby?.length ? h('div', { class: 'blk' }, h('h3', {}, 'Nearby'),
       h('ul', { class: 'near' }, info.nearby.map(n => h('li', {},
         ext(n.map || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(n.q || n.name)}`, '', n.name),
@@ -316,6 +414,7 @@ function renderDays() {
       h('div', { class: 'facts' }, dayFacts(day))),
     h('div', { class: 'sec' }, 'The plan', h('small', {}, 'Tap a stop for details')),
     timeline(day, np),
+    h('div', { class: 'acts' }, h('button', { class: 'btn ghost', onclick: () => askWho(() => stopForm(day)) }, svg('plus'), 'Add a stop to this day')),
     ht ? [h('div', { class: 'sec' }, 'Where you sleep'), hotelCard(ht, false)] : null,
     backs.length ? [h('div', { class: 'sec' }, 'If plans change'), backs.map(b => h('details', { class: 'fold' },
       h('summary', {}, b.title), h('div', { class: 'in' }, timeline({ date: '', stops: b.stops }, null))))] : null)];
@@ -328,7 +427,7 @@ function renderIdeas() {
   const list = h('div', {});
   const draw = () => {
     const q = iq.trim().toLowerCase();
-    const hits = D.ideas.filter(i => (iarea === 'All' || i.area === iarea) && (itype === 'All' || (S.idea[i.name] || '') === itype) &&
+    const hits = D.ideas.filter(i => (iarea === 'All' || i.area === iarea) && (itype === 'All' || (SH.idea[i.name]?.[who()] || '') === itype) &&
       (!q || [i.name, i.type, i.subArea, i.goodFor, i.note, i.day, i.area].join(' ').toLowerCase().includes(q)));
     list.replaceChildren(...(hits.length ? hits.map(ideaCard) : [h('p', { class: 'empty' }, 'Nothing matches. Try a different word or area.')]));
     count.textContent = `${hits.length} of ${D.ideas.length}`;
@@ -338,10 +437,10 @@ function renderIdeas() {
     onclick: (e) => { set(v); e.currentTarget.parentNode.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', String(c === e.currentTarget))); draw(); } }, label)));
   const wishIn = h('input', { placeholder: 'Something you want to do', 'aria-label': 'Add a wish', enterkeyhint: 'done' });
   const wishList = h('div', {});
-  const drawWishes = () => wishList.replaceChildren(...S.wishes.map((w, n) => h('div', { class: 'check' },
-    h('span', { class: 'box' }), h('div', { class: 'txt' }, h('span', {}, w)),
-    h('button', { class: 'x', 'aria-label': 'Remove ' + w, onclick: () => { S.wishes.splice(n, 1); save(); drawWishes(); } }, svg('x')))));
-  const addWish = () => { const v = wishIn.value.trim(); if (!v) return; S.wishes.push(v); save(); wishIn.value = ''; drawWishes(); };
+  const drawWishes = () => wishList.replaceChildren(...SH.wishes.map((w) => h('div', { class: 'check' },
+    h('span', { class: 'box' }), h('div', { class: 'txt' }, h('span', {}, w.text), h('small', {}, 'From ' + w.who)),
+    h('button', { class: 'x', 'aria-label': 'Remove ' + w.text, onclick: () => { emit('wishDel', w.id); drawWishes(); } }, svg('x')))));
+  const addWish = () => { const v = wishIn.value.trim(); if (!v) return; askWho(() => { emit('wish', v); wishIn.value = ''; drawWishes(); }); };
   wishIn.addEventListener('keydown', e => { if (e.key === 'Enter') addWish(); });
   drawWishes();
   const out = [h('div', { class: 'ptitle' }, h('h1', {}, 'Ideas'), h('p', {}, 'Everything we have talked about, to pick from.')),
@@ -353,23 +452,27 @@ function renderIdeas() {
       h('div', { class: 'sec' }, 'Places and activities', count), list,
       h('div', { class: 'sec' }, 'Your own wishes'),
       h('div', { class: 'card' }, wishList, h('div', { class: 'addrow' }, wishIn, h('button', { class: 'btn ind sm', onclick: addWish }, svg('plus'), 'Add')),
-        h('p', { class: 'note-local' }, 'Saved on this phone for now. Tell NC so it reaches the shared plan.')))];
+        h('p', { class: 'note-local' }, syncNote())))];
   draw();
   return out;
 }
 function ideaCard(i) {
-  const cur = S.idea[i.name] || '';
+  const mine = () => SH.idea[i.name]?.[who()] || '';
+  const others = h('div', { class: 'meta' });
+  const drawOthers = () => { others.textContent = Object.entries(SH.idea[i.name] || {}).filter(([, v]) => v).map(([n, v]) => `${n}: ${v}`).join(' · '); };
   const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Your pick' }, [['want', 'Want'], ['maybe', 'Maybe'], ['skip', 'Skip']].map(([v, l]) =>
-    h('button', { 'data-v': v, 'aria-pressed': String(cur === v), onclick: (e) => {
-      S.idea[i.name] = S.idea[i.name] === v ? '' : v; save();
-      seg.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(S.idea[i.name] === b.dataset.v)));
-    } }, l)));
+    h('button', { 'data-v': v, 'aria-pressed': String(mine() === v), onclick: () => askWho(() => {
+      emit('idea', i.name, { status: mine() === v ? '' : v });
+      seg.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(mine() === b.dataset.v))); drawOthers();
+    }) }, l)));
+  drawOthers();
   return h('article', { class: 'card idea' },
     h('h3', {}, i.name),
     h('div', { class: 'meta' }, [i.type, i.subArea || i.area, i.day].filter(Boolean).join(' · ')),
     i.goodFor ? h('p', {}, i.goodFor) : null,
     i.note ? h('p', {}, i.note) : null,
-    h('div', { class: 'row' }, ext(mapUrl(i.place || i.name), 'btn sm', svg('pin'), 'Map'), seg));
+    h('div', { class: 'row' }, ext(mapUrl(i.place || i.name), 'btn sm', svg('pin'), 'Map'), seg), others,
+    h('div', { class: 'row' }, h('button', { class: 'btn ghost sm', onclick: () => askWho(() => stopForm(todayDay() || D.days[1], null, { plan: i.name, place: i.place || i.name })) }, svg('plus'), 'Add to a day')));
 }
 
 // ---------- Bookings ----------
@@ -427,8 +530,10 @@ function myList(key, title, placeholder) {
 }
 function renderMore() {
   const open = D.todos.filter(t => !/done|not needed/i.test(t.status));
+  const whoRow = h('div', { class: 'chips', style: 'margin:0;padding:0;flex-wrap:wrap' }, D.meta.travellers.map(n => h('button', { class: 'chip', 'aria-pressed': String(who() === n),
+    onclick: (e) => { store.set('tabi:who', n); e.currentTarget.parentNode.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', String(c === e.currentTarget))); } }, n)));
   const todoRow = (t) => checkRow({ text: t.task, note: `${t.dueLabel || ''}${t.why ? ' · ' + t.why : ''}`,
-    done: S.todo[t.task] ?? /done/i.test(t.status), onToggle: () => { S.todo[t.task] = !(S.todo[t.task] ?? /done/i.test(t.status)); save(); return S.todo[t.task]; } });
+    done: SH.todo[t.task] ?? /done/i.test(t.status), onToggle: () => { const v = !(SH.todo[t.task] ?? /done/i.test(t.status)); emit('todo', t.task, { done: v }); return v; } });
   return [h('div', { class: 'ptitle' }, h('h1', {}, 'More'), h('p', {}, 'Lists, documents and things to know.')),
     h('div', { class: 'wrap' },
       isMe() ? [h('div', { class: 'sec' }, 'My list', h('small', {}, 'Only on your phone')),
@@ -450,7 +555,14 @@ function renderMore() {
         D.weather.map(w => h('div', { style: 'padding:8px 0' }, h('div', { class: 'small muted' }, w.dateLabel || fmtDate(w.date)), h('b', {}, `${w.place}: ${w.summary}, ${w.high} / ${w.low}`), w.watch ? h('p', { class: 'small muted' }, w.watch) : null)))),
       h('div', { class: 'sec' }, 'Emergency numbers in Japan'),
       h('section', { class: 'card' }, D.emergency.map(e => h('a', { class: 'filebtn', href: 'tel:' + e.v.replace(/[^#+\d]/g, ''), style: 'text-decoration:none' }, svg('phone'), h('span', {}, e.k, h('small', { class: 'num' }, e.v))))),
-      h('p', { class: 'note-local' }, `Trip details last refreshed ${new Date(D.built).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}. Ticks and picks are saved on this phone.`))];
+      h('div', { class: 'sec' }, 'This phone belongs to'), whoRow,
+      h('p', { class: 'note-local' }, syncNote()),
+      h('p', { class: 'note-local' }, `Trip details last refreshed ${new Date(D.built).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}. `))];
+}
+
+function syncNote() {
+  if (!bridge()) return outbox.length ? `Your ${outbox.length} change${outbox.length > 1 ? 's are' : ' is'} saved on this phone. They reach the family and the sheet once sharing is switched on.` : 'Changes are saved on this phone until sharing is switched on.';
+  return outbox.length ? `${outbox.length} change${outbox.length > 1 ? 's' : ''} waiting for a connection.` : 'Changes are shared with the family and saved to the trip sheet.';
 }
 
 // ---------- shell ----------
@@ -474,9 +586,12 @@ async function boot() {
     let buf;
     try { buf = await fetchPlain('d/data.bin'); }
     catch (e) { if (String(e).includes('fetch')) throw e; return lockScreen('This link is not the right one. Ask for the family link again.'); }
-    D = JSON.parse(new TextDecoder().decode(buf));
-    D.files ??= []; D.ideas ??= []; D.backups ??= [];
+    BASE = new TextDecoder().decode(buf);
+    rebuild();
     render();
+    flush().then(pull);
+    setInterval(() => { if (!document.hidden) pull(); }, 2 * 60e3);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) { flush(); pull(); } });
     setInterval(() => { if (view === 'today' && !layers.length && !document.hidden) render(); }, 5 * 60e3);
     document.addEventListener('visibilitychange', () => { if (!document.hidden && view === 'today' && !layers.length) render(); });
   } catch (e) {

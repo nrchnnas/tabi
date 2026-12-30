@@ -171,6 +171,12 @@ details.fold .in{padding:0 14px 14px}
 .filebtn small{color:var(--ink3);display:block;font-size:14px}
 .note-local{font-size:14px;color:var(--ink3);margin:10px 4px 0}
 
+.field{display:grid;gap:4px;margin-top:14px}
+.field span{font-size:15px;font-weight:700;color:var(--ink2)}
+.field input,.field select,.field textarea{width:100%;min-height:52px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);padding:10px 14px;font-size:17px}
+.field textarea{resize:vertical}
+.line .stop .by{color:var(--green);font-size:13.5px;font-weight:700}
+
 /* tabs */
 .tabs{position:fixed;left:0;right:0;bottom:0;z-index:20;display:flex;background:var(--card);border-top:1px solid var(--line);
   height:calc(var(--tab-h) + env(safe-area-inset-bottom));padding:0 4px env(safe-area-inset-bottom)}
