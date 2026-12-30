@@ -79,10 +79,19 @@ const save = () => store.set('tabi:state', S);
 
 let D; // trip data, with everyone's changes applied
 let BASE = ''; // the trip as last built from the sheet
-let SH = { idea: {}, todo: {}, wishes: [] }; // shared picks, ticks and wishes
+let SH = { idea: {}, todo: {}, wishes: [], tasks: [] }; // shared picks, ticks, wishes and personal lists
 const outbox = store.get('tabi:outbox', []); // changes not yet sent
 let remote = store.get('tabi:remote', []); // changes everyone has made
-const who = () => store.get('tabi:who', '');
+const OLD_NAMES = { Niracha: 'Nana' };
+const who = () => { const w = store.get('tabi:who', ''); return OLD_NAMES[w] || w; };
+const people = () => D.meta.names || D.meta.travellers;
+const AREAS = ['Kanazawa', 'Hakuba', 'Matsumoto', 'Lake Yamanaka and Fuji', 'Hakone', 'Tokyo'];
+function dayAreas(day) {
+  const out = new Set(); const t = day.title + ' ' + (hotelFor(day.date)?.stop || '');
+  for (const a of AREAS) if (t.includes(a.split(' and ')[0]) || (a.startsWith('Lake') && /Yamanaka|Oshino|Fuji|Gotemba/.test(t))) out.add(a);
+  return [...out];
+}
+const whereLabel = (t) => t.day ? (() => { const d = D.days.find(x => x.id === t.day); return d ? fmtDate(d.date) : ''; })() : (t.area || 'General');
 const bridge = () => (D?.config?.bridge?.url ? D.config.bridge : null);
 const hm = (t) => /^\d\d:\d\d$/.test(t || '') ? t : '';
 function placeStop(day, stop) {
@@ -98,6 +107,9 @@ function applyChange(c) {
   else if (c.kind === 'todo') SH.todo[c.item] = !!x.done;
   else if (c.kind === 'wish') SH.wishes.push({ id: c.id, text: c.item, who: c.who });
   else if (c.kind === 'wishDel') SH.wishes = SH.wishes.filter(w => w.id !== c.item);
+  else if (c.kind === 'task') SH.tasks.push({ id: c.id, text: c.item, who: c.who, day: x.day || '', area: x.area || '', done: false });
+  else if (c.kind === 'taskDone') { const t = SH.tasks.find(t => t.id === c.item); if (t) t.done = !!x.done; }
+  else if (c.kind === 'taskDel') SH.tasks = SH.tasks.filter(t => t.id !== c.item);
   else if (c.kind === 'stopAdd') {
     const d = D.days.find(d => d.id === x.day);
     if (d) placeStop(d, { key: c.id, time: x.time || '', t: hm(x.time), plan: c.item, place: x.place || c.item, getting: '', note: x.note || '', optional: false, by: c.who });
@@ -112,7 +124,7 @@ function rebuild() {
   D = JSON.parse(BASE);
   D.files ??= []; D.ideas ??= []; D.backups ??= []; D.config ??= {};
   D.days.forEach(d => d.stops.forEach((st, i) => { st.key = `${d.id}:${i}`; }));
-  SH = { idea: {}, todo: {}, wishes: [] };
+  SH = { idea: {}, todo: {}, wishes: [], tasks: [] };
   const seen = new Set(remote.map(r => r.id));
   for (const c of [...remote, ...outbox.filter(o => !seen.has(o.id))]) { try { applyChange(c); } catch { /* skip a bad row */ } }
 }
@@ -144,7 +156,7 @@ function askWho(then) {
   const sheet = h('div', { class: 'sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Who is using this phone?' },
     h('div', { class: 'grab' }), h('div', { class: 'top' }, h('h2', {}, 'Who is using this phone?'), closeBtn()),
     h('p', { class: 'muted', style: 'margin-top:6px' }, 'So the family can see who added or picked what. Asked once.'),
-    h('div', { class: 'acts', style: 'flex-direction:column' }, D.meta.travellers.map(n => h('button', { class: 'btn', style: 'flex:none', onclick: () => {
+    h('div', { class: 'acts', style: 'flex-direction:column' }, people().map(n => h('button', { class: 'btn', style: 'flex:none', onclick: () => {
       store.set('tabi:who', n); closeLayer(); setTimeout(then, 60); } }, n))));
   const scrim = h('div', { class: 'scrim', onclick: (e) => { if (e.target === scrim) closeLayer(); } }, sheet); openLayer(scrim);
 }
@@ -317,7 +329,7 @@ function hoursLine(name, date, np) {
       else if (left <= 90) { warn = `${hr.lastEntry ? 'Last entry' : 'Closes'} in ${left >= 60 ? '1 h ' + (left - 60) : left} min`; cls = 'late'; }
     }
   }
-  return { text: hr.text + (hr.confirmed ? '' : ' (not confirmed)'), warn, cls, confirmed: hr.confirmed };
+  return { text: hr.text + (hr.confirmed || /not confirmed/i.test(hr.text) ? '' : ' (not confirmed)'), warn, cls, confirmed: hr.confirmed };
 }
 function hoursEl(name, date, np) {
   const l = hoursLine(name, date, np); if (!l) return null;
@@ -417,6 +429,7 @@ function renderToday() {
           h('button', { class: 'btn', onclick: () => showDriver(hero.place) }, svg('van'), 'Show driver'))) : null,
       h('div', { class: 'sec' }, "Today's plan", h('small', {}, 'Times are a guide. Tap a stop for details')),
       timeline(day, np),
+      dayTasks(day),
       dayFacts(day).flat().length ? [h('div', { class: 'sec' }, 'Good to know'), h('div', { class: 'facts' }, dayFacts(day))] : null,
       ht ? [h('div', { class: 'sec' }, 'Tonight'), hotelCard(ht, false)] : null,
       tomorrow ? [h('div', { class: 'sec' }, 'Tomorrow'),
@@ -449,6 +462,7 @@ function renderDays() {
     h('div', { class: 'sec' }, 'The plan', h('small', {}, 'Tap a stop for details')),
     timeline(day, np),
     h('div', { class: 'acts' }, h('button', { class: 'btn ghost', onclick: () => askWho(() => stopForm(day)) }, svg('plus'), 'Add a stop to this day')),
+    dayTasks(day),
     ht ? [h('div', { class: 'sec' }, 'Where you sleep'), hotelCard(ht, false)] : null,
     backs.length ? [h('div', { class: 'sec' }, 'If plans change'), backs.map(b => h('details', { class: 'fold' },
       h('summary', {}, b.title), h('div', { class: 'in' }, timeline({ date: '', stops: b.stops }, null))))] : null)];
@@ -564,7 +578,7 @@ function myList(key, title, placeholder) {
 }
 function renderMore() {
   const open = D.todos.filter(t => !/done|not needed/i.test(t.status));
-  const whoRow = h('div', { class: 'chips', style: 'margin:0;padding:0;flex-wrap:wrap' }, D.meta.travellers.map(n => h('button', { class: 'chip', 'aria-pressed': String(who() === n),
+  const whoRow = h('div', { class: 'chips', style: 'margin:0;padding:0;flex-wrap:wrap' }, people().map(n => h('button', { class: 'chip', 'aria-pressed': String(who() === n),
     onclick: (e) => { store.set('tabi:who', n); e.currentTarget.parentNode.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', String(c === e.currentTarget))); } }, n)));
   const todoRow = (t) => checkRow({ text: t.task, note: `${t.dueLabel || ''}${t.why ? ' · ' + t.why : ''}`,
     done: SH.todo[t.task] ?? /done/i.test(t.status), onToggle: () => { const v = !(SH.todo[t.task] ?? /done/i.test(t.status)); emit('todo', t.task, { done: v }); return v; } });
@@ -572,7 +586,13 @@ function renderMore() {
     h('div', { class: 'wrap' },
       isMe() ? [h('div', { class: 'sec' }, 'My list', h('small', {}, 'Only on your phone')),
         myList('book', 'Bookings to make', 'A booking to make'), myList('do', 'Want to do', 'Something to do'), myList('buy', 'Want to buy', 'Something to buy')] : null,
-      h('div', { class: 'sec' }, 'Family to-do', h('small', {}, `${open.length} open`)),
+      h('div', { class: 'sec' }, "Everyone's lists", h('small', {}, 'Things to do, see, eat or buy')),
+      people().map(n => { const mine = SH.tasks.filter(t => t.who === n); const left = mine.filter(t => !t.done).length;
+        return h('details', { class: 'fold', open: n === who() }, h('summary', {}, h('span', {}, n, h('span', { class: 'muted', style: 'font-weight:400' }, mine.length ? `  ${left} to go` : '  nothing yet'))),
+          h('div', { class: 'in' }, mine.map(t => taskRow(t, false)),
+            n === who() ? h('div', { class: 'acts' }, h('button', { class: 'btn ind', onclick: () => taskForm('') }, svg('plus'), 'Add to my list')) : null)); }),
+      who() ? null : h('div', { class: 'acts' }, h('button', { class: 'btn ind', onclick: () => askWho(() => { render(); taskForm(''); }) }, svg('plus'), 'Add to my list')),
+      h('div', { class: 'sec' }, 'Trip prep', h('small', {}, `${open.length} open`)),
       h('section', { class: 'card', style: 'padding:6px 10px' }, open.map(todoRow)),
       h('details', { class: 'fold' }, h('summary', {}, 'Finished tasks'), h('div', { class: 'in' }, D.todos.filter(t => !open.includes(t)).map(todoRow))),
       h('div', { class: 'sec' }, 'Documents'),
@@ -594,6 +614,35 @@ function renderMore() {
       h('p', { class: 'note-local' }, `Trip details last refreshed ${new Date(D.built).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}. `))];
 }
 
+function taskForm(preset) {
+  let text = '', where = preset || '';
+  const opts = [['', 'General, no place or day'], ...AREAS.map(a => ['a:' + a, 'Area: ' + a]), ...D.days.map(d => ['d:' + d.id, `${fmtDate(d.date)} · ${d.title}`])];
+  const save = () => {
+    if (!text.trim()) return toast('Type what it is first');
+    emit('task', text.trim(), where.startsWith('d:') ? { day: where.slice(2) } : where.startsWith('a:') ? { area: where.slice(2) } : {});
+    closeLayer(); setTimeout(() => { render(); toast('Added to your list'); }, 80);
+  };
+  const sheet = h('div', { class: 'sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Add to my list' },
+    h('div', { class: 'grab' }), h('div', { class: 'top' }, h('h2', {}, `Add to ${who()}'s list`), closeBtn()),
+    h('label', { class: 'field' }, h('span', {}, 'What do you want to do, see, eat or buy?'), h('input', { type: 'text', placeholder: 'Try the gold leaf ice cream', enterkeyhint: 'done',
+      oninput: (e) => { text = e.target.value; }, onkeydown: (e) => { if (e.key === 'Enter') save(); } })),
+    h('label', { class: 'field' }, h('span', {}, 'Where or when'), h('select', { onchange: (e) => { where = e.target.value; } }, opts.map(([v, l]) => h('option', { value: v, selected: v === where }, l)))),
+    h('div', { class: 'acts' }, h('button', { class: 'btn pri', onclick: save }, 'Add')));
+  const scrim = h('div', { class: 'scrim', onclick: (e) => { if (e.target === scrim) closeLayer(); } }, sheet); openLayer(scrim);
+}
+function taskRow(t, showWho) {
+  return checkRow({ text: t.text, note: [showWho ? t.who : '', whereLabel(t)].filter(Boolean).join(' · '), done: t.done,
+    onToggle: () => { const v = !t.done; emit('taskDone', t.id, { done: v }); t.done = v; return v; },
+    onRemove: () => { emit('taskDel', t.id); render(); } });
+}
+// Shown inside a day: everyone's items for that day or its area.
+function dayTasks(day) {
+  const areas = dayAreas(day);
+  const list = SH.tasks.filter(t => t.day === day.id || (t.area && areas.includes(t.area)));
+  return [h('div', { class: 'sec' }, 'To do and check out here', h('small', {}, areas.join(', '))),
+    list.length ? h('section', { class: 'card', style: 'padding:6px 10px' }, list.map(t => taskRow(t, true))) : null,
+    h('div', { class: 'acts' }, h('button', { class: 'btn ghost', onclick: () => askWho(() => taskForm('d:' + day.id)) }, svg('plus'), 'Add something for this day'))];
+}
 function syncNote() {
   if (!bridge()) return outbox.length ? `Your ${outbox.length} change${outbox.length > 1 ? 's are' : ' is'} saved on this phone. They reach the family and the sheet once sharing is switched on.` : 'Changes are saved on this phone until sharing is switched on.';
   return outbox.length ? `${outbox.length} change${outbox.length > 1 ? 's' : ''} waiting for a connection.` : 'Changes are shared with the family and saved to the trip sheet.';
