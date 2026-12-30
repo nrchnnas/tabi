@@ -1,5 +1,6 @@
 // Tabi: family trip companion. All trip content arrives encrypted and is unlocked by the key in the link.
 const $ = (s, r = document) => r.querySelector(s);
+const VERSION = 18;
 const app = $('#app'), tabsEl = $('#tabs'), sheetRoot = $('#sheet-root');
 
 // ---------- tiny DOM helper ----------
@@ -857,7 +858,7 @@ function renderMore() {
       h('section', { class: 'grp' },
       h('div', { class: 'sec' }, 'This device belongs to'), whoRow,
       h('p', { class: 'note-local' }, syncNote()),
-      h('p', { class: 'note-local' }, `Trip details last refreshed ${new Date(D.built).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}. `)))];
+      h('p', { class: 'note-local' }, `Trip details last refreshed ${new Date(D.built).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}. App version ${VERSION}${store.get('tabi:ver', null)?.t ? ', published ' + new Date(store.get('tabi:ver', null).t).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : ''}. `)))];
 }
 
 function taskForm(preset, task) {
@@ -966,6 +967,27 @@ async function boot() {
       if (!navigator.serviceWorker?.controller || store.get('tabi:saved', '') === D.built) return;
       try { for (const f of D.files) for (let n = 1; n <= (f.pages || 0); n++) await fetch(`f/${f.id}-${n}.bin`); store.set('tabi:saved', D.built); } catch { /* next time */ }
     }, 6000);
+    // Pick up a newer version by itself: checked on opening, on coming back to the app, and every few minutes.
+    let seen = null;
+    const checkVersion = async () => {
+      try {
+        const r = await fetch('version.json?' + Date.now(), { cache: 'no-store' }); if (!r.ok) return;
+        const txt = (await r.text()).trim(), j = JSON.parse(txt);
+        store.set('tabi:ver', j);
+        const stale = j.v !== VERSION || (seen !== null && txt !== seen);
+        seen ??= txt;
+        if (!stale) return;
+        if (sessionStorage.getItem('tabi:reloaded') === txt) return; // tried already, do not loop
+        if (layers.length || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '')) return; // not while typing
+        sessionStorage.setItem('tabi:reloaded', txt);
+        try { const reg = await navigator.serviceWorker?.getRegistration(); await reg?.update(); } catch { /* fine */ }
+        location.reload();
+      } catch { /* offline */ }
+    };
+    checkVersion();
+    setInterval(() => { if (!document.hidden) checkVersion(); }, 5 * 60e3);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) checkVersion(); });
+    window.addEventListener('pageshow', (e) => { if (e.persisted) checkVersion(); });
     setInterval(() => { if (!document.hidden) pull(); }, 2 * 60e3);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) { flush(); pull(); } });
     setInterval(() => { if (view === 'today' && !layers.length && !document.hidden) render(); }, 5 * 60e3);

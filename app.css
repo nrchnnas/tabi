@@ -577,3 +577,7 @@ b.late{color:var(--red)}
 .wrap.in-right{animation:inRight .22s cubic-bezier(.2,.7,.2,1)}
 .wrap.in-left{animation:inLeft .22s cubic-bezier(.2,.7,.2,1)}
 #app.v-days{overscroll-behavior-x:contain}
+
+/* sideways swipes on a day belong to the app, up and down to the page */
+#app.v-days{touch-action:pan-y}
+#app.v-days .days,#app.v-days .chips{touch-action:pan-x}

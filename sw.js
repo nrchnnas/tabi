@@ -1,6 +1,6 @@
 // Keeps the last loaded copy on the phone so the site still opens in tunnels and mountains.
-const CACHE = 'tabi-v1';
-const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'icon.svg', 'icon-192.png', 'manifest.webmanifest', 'd/data.bin'];
+const CACHE = 'tabi-v1'; // sw 2
+const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'icon.svg', 'icon-192.png', 'manifest.webmanifest', 'd/data.bin', 'version.json'];
 self.addEventListener('install', (e) => {
   self.skipWaiting();
   // Save the app itself straight away so it opens with no signal.
@@ -21,7 +21,8 @@ self.addEventListener('fetch', (e) => {
     const cache = await caches.open(CACHE);
     const keyReq = sameOrigin ? new Request(url.origin + url.pathname) : req;
     try {
-      const res = await fetch(req);
+      // Always ask the server first, past the browser's own cache, so a new version shows at once.
+      const res = await fetch(sameOrigin ? new Request(url.href, { cache: 'no-cache', credentials: 'same-origin' }) : req);
       if (res.ok || res.type === 'opaque') cache.put(keyReq, res.clone());
       return res;
     } catch (err) {
