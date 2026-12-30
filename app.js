@@ -1,6 +1,6 @@
 // Tabi: family trip companion. All trip content arrives encrypted and is unlocked by the key in the link.
 const $ = (s, r = document) => r.querySelector(s);
-const VERSION = 19;
+const VERSION = 20;
 const app = $('#app'), tabsEl = $('#tabs'), sheetRoot = $('#sheet-root');
 
 // ---------- tiny DOM helper ----------

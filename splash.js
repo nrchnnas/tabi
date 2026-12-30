@@ -53,6 +53,7 @@ const defs = `<defs>
 const snow = (n, seed) => { let s = seed, r = () => (s = (s * 9301 + 49297) % 233280) / 233280, o = '';
   for (let i = 0; i < n; i++) { const d = 5 + r() * 7; o += `<circle cx="${(r() * 390).toFixed(0)}" cy="${(-r() * 80).toFixed(0)}" r="${(1.2 + r() * 2.4).toFixed(1)}" style="animation-duration:${d.toFixed(1)}s;animation-delay:${(-r() * d).toFixed(1)}s;opacity:${(.5 + r() * .5).toFixed(2)}"/>`; }
   return `<g class="snow">${o}</g>`; };
+const seal = (x, y, t) => `<g class="fade" style="animation-delay:${t}s"><rect x="${x}" y="${y}" width="34" height="34" rx="5" fill="#c8432b" filter="url(#rough2)"/><text x="${x + 17}" y="${y + 25}" text-anchor="middle" font-family="Shippori Mincho,serif" font-weight="700" font-size="22" fill="#fffefb">旅</text></g>`;
 const title = (y, t, sub) => `<g class="fade" style="animation-delay:${t}s"><text class="title" x="195" y="${y}" text-anchor="middle" font-size="46" font-weight="700" letter-spacing="6">Tabi</text><text x="195" y="${y + 30}" text-anchor="middle" font-size="14" fill="#595f6e" letter-spacing="3">${sub}</text></g>`;
 const paper = `<rect width="390" height="844" fill="#f3ede2"/><rect width="390" height="844" filter="url(#grain)"/>`;
 
@@ -70,7 +71,8 @@ const SCENES = [
     <rect x="-20" y="300" width="430" height="560" fill="#f3ede2" style="animation:sp-mist 2s ease-out both"/>
     <g style="animation:sp-drift 9s ease-in-out infinite alternate;filter:blur(9px)"><ellipse cx="120" cy="560" rx="220" ry="26" fill="#f3ede2" opacity=".55" filter="url(#wash)"/><ellipse cx="300" cy="640" rx="200" ry="22" fill="#f3ede2" opacity=".4" filter="url(#wash)"/></g>
     ${snow(40, 21)}
-    ${title(190, .9, 'JAPAN · WINTER 2027')}`,
+    ${title(190, .9, 'JAPAN · WINTER 2027')}
+    ${seal(178, 236, 1.3)}`,
 
   // 2. Bare branch: already there with its snow; snow falls behind at two depths, a small clump slips off
   () => `${defs}${paper}
@@ -96,7 +98,8 @@ const SCENES = [
     <g><circle cx="162" cy="220" r="5" fill="#c8432b"/><circle cx="283" cy="212" r="4.5" fill="#c8432b"/><circle cx="337" cy="436" r="4.5" fill="#c8432b"/><circle cx="90" cy="374" r="4" fill="#c8432b"/></g>
     
     <g style="transform:scale(1.5);transform-origin:195px 0">${snow(14, 33)}</g>
-    ${title(640, .5, 'JAPAN · WINTER 2027')}`,
+    ${title(640, .5, 'JAPAN · WINTER 2027')}
+    ${seal(178, 686, 0.9)}`,
 
   // 3. The journey: one unbroken line from snowy trees, past Fuji, into Tokyo; the sun rises from behind Fuji
   () => `${defs}${paper}
@@ -115,7 +118,8 @@ const SCENES = [
     <g class="fade" style="animation-delay:1.4s" font-size="11" fill="#595f6e" letter-spacing="1.5" text-anchor="middle">
       <text x="62" y="494">HAKUBA</text><text x="216" y="494">FUJI</text><text x="334" y="494">TOKYO</text></g>
     ${snow(30, 14)}
-    ${title(250, 1.2, 'JAPAN · WINTER 2027')}`,
+    ${title(250, 1.2, 'JAPAN · WINTER 2027')}
+    ${seal(178, 296, 1.6)}`,
 ];
     const el = document.createElement('div'); el.id = 'splash'; el.setAttribute('aria-hidden', 'true');
     const tall = innerHeight >= innerWidth;
