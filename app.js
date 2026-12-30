@@ -410,7 +410,7 @@ function timeline(day, np, canArrange) {
   return h('ol', { class: 'line' }, day.stops.map((s, i) => {
     const st = stopState(day, i, np);
     return h('li', { class: [st, s.optional ? 'opt' : ''].join(' ').trim() },
-      h('span', { class: 't num' }, s.time || ''), h('span', { class: 'dot' }),
+      h('span', { class: 't num' }, (() => { const m = /^(\D+?)\s*(\d{1,2}:\d\d)$/.exec(s.time || ''); return m ? [h('small', {}, m[1]), m[2]] : (s.time || ''); })()), h('span', { class: 'dot' }),
       h('button', { class: 'stop', onclick: () => placeSheet(s.place, s) },
         s.optional ? h('span', { class: 'tag' }, 'Optional') : null,
         s.getting ? h('span', { class: 'leg' }, svg(legIcon(s.getting)), s.getting) : null,
@@ -545,7 +545,7 @@ function renderToday() {
       hero ? h('section', { class: 'ticket' },
         h('div', { class: 'tk-top' },
           h('div', { class: 'tk-lab' }, h('span', {}, next ? 'Up next' : 'Now'), next && !hero.nextDay && untilText(np, hero.t) ? h('b', {}, untilText(np, hero.t)) : null),
-          h('div', { class: 'time num' }, hero.time),
+          (() => { const m = /^(\D+?)\s*(\d{1,2}:\d\d)$/.exec(hero.time || ''); return h('div', { class: 'time num' + (!m && /[a-z]{3}/i.test(hero.time || '') ? ' words' : '') }, m ? [h('small', {}, m[1]), m[2]] : hero.time); })(),
           h('h2', {}, hero.plan.replace(/^Optional:\s*/, '')),
           h('div', { class: 'where' }, svg('pin'), h('span', {}, hero.place, place(hero.place)?.jp && place(hero.place).jp !== hero.place ? h('span', { class: 'jp', lang: 'ja' }, place(hero.place).jp) : null)),
           hero.getting ? h('div', { class: 'where' }, svg(legIcon(hero.getting)), h('span', {}, hero.getting)) : null,

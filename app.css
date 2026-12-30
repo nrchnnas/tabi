@@ -561,3 +561,13 @@ b.late{color:var(--red)}
 .check > .more-info summary{display:block;padding:6px 0;font-family:var(--body);font-size:15px}
 .check > .more-info summary svg{display:none}
 .check > .more-info summary::after{border:0;transform:none;width:auto;height:auto;position:static;margin:0}
+
+/* no yellow boxes: notes are plain lines with a thin red mark */
+.ticket .note{background:none;color:var(--ink2);border-radius:0;padding:0 0 0 10px;border-left:2px solid var(--red-btn);font-size:15px;line-height:1.45}
+.tag{background:var(--sand);color:var(--ink2)}
+.tile .tw,.head .watch{background:none;color:inherit;padding:0}
+.ticket .time small{display:block;font:600 14px/1.2 var(--body);letter-spacing:.04em;text-transform:uppercase;color:var(--ink3);margin-bottom:2px}
+.ticket .time{white-space:nowrap}
+.ticket .time.words{font-size:34px;white-space:normal}
+.line .t{white-space:normal}
+.line .t small{display:block;font:500 11.5px/1.1 var(--body);color:var(--ink3);text-transform:lowercase}
