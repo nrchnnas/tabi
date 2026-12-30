@@ -471,7 +471,8 @@ function renderDays() {
 // ---------- Ideas ----------
 let iq = '', iarea = 'All', itype = 'All';
 function renderIdeas() {
-  const areas = ['All', ...new Set(D.ideas.map(i => i.area).filter(Boolean))];
+  const ORDER = ['Kanazawa', 'Nagano and Togakushi', 'Hakuba', 'Matsumoto', 'Lake Yamanaka and Fuji', 'Hakone', 'Tokyo'];
+  const areas = ['All', ...[...new Set(D.ideas.map(i => i.area).filter(Boolean))].sort((x, y) => (ORDER.indexOf(x) + 99) % 99 - (ORDER.indexOf(y) + 99) % 99)];
   const list = h('div', {});
   const draw = () => {
     const q = iq.trim().toLowerCase();
