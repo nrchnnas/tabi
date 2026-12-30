@@ -1,6 +1,11 @@
 // Keeps the last loaded copy on the phone so the site still opens in tunnels and mountains.
 const CACHE = 'tabi-v1';
-self.addEventListener('install', (e) => { self.skipWaiting(); });
+const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'icon.svg', 'icon-192.png', 'manifest.webmanifest', 'd/data.bin'];
+self.addEventListener('install', (e) => {
+  self.skipWaiting();
+  // Save the app itself straight away so it opens with no signal.
+  e.waitUntil(caches.open(CACHE).then(c => Promise.all(SHELL.map(u => fetch(u, { cache: 'no-cache' }).then(r => r.ok && c.put(new URL(u, location.href).origin + new URL(u, location.href).pathname, r)).catch(() => {})))));
+});
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
@@ -9,7 +14,7 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   const sameOrigin = url.origin === location.origin;
-  const font = /fonts\.(googleapis|gstatic)\.com$/.test(url.hostname);
+  const font = /fonts\.(googleapis|gstatic)\.com$|^upload\.wikimedia\.org$/.test(url.hostname); // fonts and place photos
   if (!sameOrigin && !font) return;
   // Network first, falling back to the saved copy when offline.
   e.respondWith((async () => {

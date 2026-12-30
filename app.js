@@ -591,6 +591,7 @@ function renderMore() {
     done: SH.todo[t.task] ?? /done/i.test(t.status), onToggle: () => { const v = !(SH.todo[t.task] ?? /done/i.test(t.status)); emit('todo', t.task, { done: v }); return v; } });
   return [h('div', { class: 'ptitle' }, h('h1', {}, 'More'), h('p', {}, 'Lists, documents and things to know.')),
     h('div', { class: 'wrap masonry' },
+      installCard() ? h('section', { class: 'grp' }, h('div', { class: 'sec' }, 'App'), installCard()) : null,
       isMe() ? h('section', { class: 'grp' }, [h('div', { class: 'sec' }, 'My list', h('small', {}, 'Only on this device')),
         myList('book', 'Bookings to make', 'A booking to make'), myList('do', 'Want to do', 'Something to do'), myList('buy', 'Want to buy', 'Something to buy')]) : null,
       h('section', { class: 'grp' },
@@ -661,6 +662,23 @@ function syncNote() {
   return outbox.length ? `${outbox.length} change${outbox.length > 1 ? 's' : ''} waiting for a connection.` : 'Changes are shared with the family and saved to the trip sheet.';
 }
 
+// ---------- install ----------
+let installEvt = null;
+addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; if (view === 'more' || view === 'today') render(); });
+addEventListener('appinstalled', () => { installEvt = null; toast('Tabi is on your home screen'); render(); });
+const isInstalled = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+function installCard() {
+  if (isInstalled()) return null;
+  const android = /Android/i.test(navigator.userAgent), ios = /iPhone|iPad/i.test(navigator.userAgent);
+  if (!installEvt && !android && !ios) return null;
+  return h('section', { class: 'card install' },
+    h('b', {}, 'Put Tabi on your home screen'),
+    h('p', { class: 'small muted' }, installEvt ? 'It opens like an app, full screen, and keeps working without signal.'
+      : ios ? 'In Safari, tap the Share button, then "Add to Home Screen".'
+      : 'Open this page in Chrome, tap the three dots at the top right, then "Add to Home screen" and "Install".'),
+    installEvt ? h('div', { class: 'acts' }, h('button', { class: 'btn ind', onclick: async () => { const e = installEvt; installEvt = null; e.prompt(); await e.userChoice; render(); } }, svg('plus'), 'Install app')) : null);
+}
+
 // ---------- shell ----------
 const TABS = [['today', 'Today', 'today'], ['days', 'Days', 'days'], ['ideas', 'Ideas', 'ideas'], ['bookings', 'Bookings', 'book'], ['more', 'More', 'more']];
 const VIEWS = { today: renderToday, days: renderDays, ideas: renderIdeas, bookings: renderBookings, more: renderMore };
@@ -687,6 +705,11 @@ async function boot() {
     rebuild();
     render();
     flush().then(pull);
+    // Quietly keep every booking page on this device, so they open with no signal.
+    setTimeout(async () => {
+      if (!navigator.serviceWorker?.controller || store.get('tabi:saved', '') === D.built) return;
+      try { for (const f of D.files) for (let n = 1; n <= (f.pages || 0); n++) await fetch(`f/${f.id}-${n}.bin`); store.set('tabi:saved', D.built); } catch { /* next time */ }
+    }, 6000);
     setInterval(() => { if (!document.hidden) pull(); }, 2 * 60e3);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) { flush(); pull(); } });
     setInterval(() => { if (view === 'today' && !layers.length && !document.hidden) render(); }, 5 * 60e3);
