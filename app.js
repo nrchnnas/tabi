@@ -153,8 +153,8 @@ function emit(kind, item, data) {
 }
 function askWho(then) {
   if (who()) return then();
-  const sheet = h('div', { class: 'sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Who is using this phone?' },
-    h('div', { class: 'grab' }), h('div', { class: 'top' }, h('h2', {}, 'Who is using this phone?'), closeBtn()),
+  const sheet = h('div', { class: 'sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Who is this?' },
+    h('div', { class: 'grab' }), h('div', { class: 'top' }, h('h2', {}, 'Who is this?'), closeBtn()),
     h('p', { class: 'muted', style: 'margin-top:6px' }, 'So the family can see who added or picked what. Asked once.'),
     h('div', { class: 'acts', style: 'flex-direction:column' }, people().map(n => h('button', { class: 'btn', style: 'flex:none', onclick: () => {
       store.set('tabi:who', n); closeLayer(); setTimeout(then, 60); } }, n))));
@@ -216,6 +216,7 @@ const ext = (href, cls, ...kids) => h('a', { class: cls, href, target: '_blank',
 // ---------- sheets and overlays (Android back closes them) ----------
 const layers = [];
 function openLayer(el) {
+  el._from = document.activeElement;
   sheetRoot.append(el); layers.push(el); history.pushState({ layer: layers.length }, '');
   document.body.style.overflow = 'hidden';
   el.querySelector('button, a')?.focus({ preventScroll: true });
@@ -225,6 +226,18 @@ function closeLayer(fromPop) {
   el.remove(); el.dispatchEvent(new Event('closed'));
   if (!layers.length) document.body.style.overflow = '';
   if (!fromPop) history.back();
+  if (el._from?.isConnected) el._from.focus({ preventScroll: true });
+}
+// A delete takes two taps, and the first one times out, so a stray tap removes nothing.
+function armed(btn, label, fn) {
+  let on = false, t;
+  const rest = btn.cloneNode(true).childNodes;
+  btn.addEventListener('click', () => {
+    if (on) { clearTimeout(t); return fn(); }
+    on = true; btn.classList.add('armed'); btn.replaceChildren(label);
+    t = setTimeout(() => { on = false; btn.classList.remove('armed'); btn.replaceChildren(...[...rest].map(n => n.cloneNode(true))); }, 4000);
+  });
+  return btn;
 }
 addEventListener('popstate', () => { if (layers.length) closeLayer(true); });
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && layers.length) closeLayer(); });
@@ -234,8 +247,9 @@ function showDriver(name) {
   const p = place(name);
   openLayer(h('div', { class: 'driver', role: 'dialog', 'aria-label': 'Name to show the driver' },
     closeBtn(),
-    h('div', { class: 'big', lang: 'ja' }, p?.jp || name),
-    h('div', { class: 'en' }, name)));
+    h('div', {}, h('div', { class: 'big', lang: p?.jp ? 'ja' : 'en' }, p?.jp || name),
+      p?.jp ? h('div', { class: 'ask', lang: 'ja' }, 'ここまでお願いします') : null),
+    h('div', { class: 'en' }, name, p?.jp ? h('small', {}, 'The line under the name says "Please take us here"') : h('small', {}, 'No Japanese name on file, so show the map instead'))));
 }
 
 function placeSheet(name, stop) {
@@ -248,6 +262,10 @@ function placeSheet(name, stop) {
       h('div', {}, h('h2', {}, name), p.jp && p.jp !== name ? h('div', { class: 'jp', lang: 'ja' }, p.jp) : null,
         h('div', { class: 'small muted' }, [p.type, p.area].filter(Boolean).join(' · '))),
       closeBtn()),
+    h('div', { class: 'acts go' },
+      ext(dirUrl(name), 'btn pri', svg('dir'), 'Directions'),
+      ext(mapUrl(name), 'btn', svg('pin'), 'Map'),
+      h('button', { class: 'btn', onclick: () => showDriver(name) }, svg('van'), 'Show driver')),
     /^https:\/\//.test(info?.photo || '') ? h('figure', { style: 'margin:0' },
       h('img', { class: 'photo', src: info.photo, alt: info.photoAlt || name, loading: 'lazy', referrerpolicy: 'no-referrer',
         onerror: (e) => e.currentTarget.parentNode.remove() }),
@@ -262,15 +280,10 @@ function placeSheet(name, stop) {
         l.confirmed ? null : h('p', { class: 'small muted', style: 'margin-top:4px' }, 'These are the usual hours and may differ over New Year. ', ext(mapUrl(name), '', 'Check live hours on Google Maps'), '.')); })(),
     (stop?.note || p.note) ? h('div', { class: 'blk' }, h('h3', {}, 'Know before you go'), h('p', {}, stop?.note || p.note),
     ) : null,
-    h('div', { class: 'acts' },
-      ext(mapUrl(name), 'btn pri', svg('pin'), 'Map'),
-      ext(dirUrl(name), 'btn', svg('dir'), 'Directions'),
-      h('button', { class: 'btn', onclick: () => showDriver(name) }, svg('van'), 'Show driver')),
     stop?.key ? h('div', { class: 'acts' },
       h('button', { class: 'btn ghost sm', onclick: () => askWho(() => { const [d] = findStop(stop.key); closeLayer(); setTimeout(() => stopForm(d, stop), 80); }) }, 'Change time or details'),
-      (() => { let armed = false; const b = h('button', { class: 'btn ghost sm', onclick: () => {
-        if (!armed) { armed = true; b.textContent = 'Tap again to remove'; return; }
-        askWho(() => { emit('stopDel', stop.key); closeLayer(); setTimeout(() => { render(); toast('Removed from the plan'); }, 80); }); } }, 'Remove from plan'); return b; })()) : null,
+      armed(h('button', { class: 'btn ghost sm' }, 'Remove from plan'), 'Tap again to remove',
+        () => askWho(() => { emit('stopDel', stop.key); closeLayer(); setTimeout(() => { render(); toast('Removed from the plan'); }, 80); }))) : null,
     stop?.by ? h('p', { class: 'note-local' }, `Last changed by ${stop.by}.`) : null,
     info?.nearby?.length ? h('div', { class: 'blk' }, h('h3', {}, 'Nearby'),
       h('ul', { class: 'near' }, info.nearby.map(n => h('li', {},
@@ -392,6 +405,18 @@ function dayFacts(day) {
   ];
 }
 
+// The day's place on the route, like the name board on a station platform.
+function stationSign(day) {
+  const i = D.days.indexOf(day); const short = (d) => d ? d.title.split(/ to |,| and /).pop().trim() : '';
+  const prev = D.days[i - 1], next = D.days[i + 1];
+  if (!prev && !next) return null;
+  const to = (d) => () => { dayId = d.id; go('days'); };
+  return h('div', { class: 'sign', 'aria-label': 'Before and after this day' },
+    prev ? h('button', { onclick: to(prev) }, h('small', {}, 'Before'), short(prev)) : h('span', {}),
+    h('i', {}),
+    next ? h('button', { onclick: to(next) }, h('small', {}, 'Next'), short(next)) : h('span', {}));
+}
+
 // ---------- Today ----------
 function renderToday() {
   const np = nowParts(); const day = todayDay();
@@ -411,11 +436,14 @@ function renderToday() {
   return [
     h('header', { class: 'head' },
       h('div', { class: 'date' }, `${fmtDate(day.date)} · ${day.label}`),
+      day.date.endsWith('-01-01') ? h('div', { class: 'greet' }, h('span', { lang: 'ja' }, '明けましておめでとう'), 'Happy New Year') : null,
       h('h1', {}, day.title),
-      wx ? h('div', { class: 'sub' }, svg('sun'), `${wx.place} ${wx.high} / ${wx.low} · ${wx.summary.toLowerCase()}`) : null),
+      wx ? h('div', { class: 'sub' }, svg('sun'), `${wx.place} ${wx.high} / ${wx.low} · ${wx.summary.toLowerCase()}`) : null,
+      wx?.watch ? h('div', { class: 'watch' }, wx.watch) : null,
+      stationSign(day)),
     h('div', { class: 'wrap cols' }, h('div', { class: 'main' },
       cur && next ? h('button', { class: 'nowbar', onclick: () => placeSheet(cur.place, cur) },
-        h('span', { class: 'lab' }, 'Now'), h('span', { class: 'what' }, cur.plan.replace(/^Optional:\s*/, ''), hoursEl(cur.place, day.date, np))) : null,
+        h('span', { class: 'lab' }, 'Now'), h('span', { class: 'what' }, cur.plan.replace(/^Optional:\s*/, ''), (() => { const l = hoursLine(cur.place, day.date, np); return l?.warn ? h('span', { class: 'hrs' }, h('b', { class: l.cls }, l.warn)) : null; })())) : null,
       hero ? h('section', { class: 'next' },
         h('div', { class: 'lab' }, next ? 'Up next' : 'Now'),
         h('div', { class: 'time num' }, hero.time),
@@ -424,15 +452,16 @@ function renderToday() {
         hoursEl(hero.place, day.date, np) ? h('p', { class: 'note' }, hoursEl(hero.place, day.date, np)) : null,
         hero.note ? h('p', { class: 'note' }, hero.note) : null,
         h('div', { class: 'acts' },
-          ext(mapUrl(hero.place), 'btn pri', svg('pin'), 'Map'),
-          ext(dirUrl(hero.place), 'btn', svg('dir'), 'Directions'),
+          ext(dirUrl(hero.place), 'btn pri', svg('dir'), 'Directions'),
+          ext(mapUrl(hero.place), 'btn', svg('pin'), 'Map'),
           h('button', { class: 'btn', onclick: () => showDriver(hero.place) }, svg('van'), 'Show driver'))) : null,
-      h('div', { class: 'sec' }, "Today's plan", h('small', {}, 'Times are a guide. Tap a stop for details')),
+      h('div', { class: 'sec' }, "Today's plan", h('small', {}, 'Times are a guide. Open a stop for details')),
       timeline(day, np)),
      h('aside', { class: 'side' },
-      dayTasks(day),
+      hasTasks(day) ? dayTasks(day) : null,
       dayFacts(day).flat().length ? [h('div', { class: 'sec' }, 'Good to know'), h('div', { class: 'facts' }, dayFacts(day))] : null,
       ht ? [h('div', { class: 'sec' }, 'Tonight'), hotelCard(ht, false)] : null,
+      hasTasks(day) ? null : dayTasks(day),
       tomorrow ? [h('div', { class: 'sec' }, 'Tomorrow'),
         h('button', { class: 'card', style: 'display:block;width:100%;text-align:left', onclick: () => { dayId = tomorrow.id; go('days'); } },
           h('div', { class: 'small muted' }, `${fmtDate(tomorrow.date)} · ${tomorrow.label}`),
@@ -448,7 +477,7 @@ function renderDays() {
   const day = D.days.find(d => d.id === dayId) || D.days[0];
   const strip = h('div', { class: 'days', role: 'tablist', 'aria-label': 'Days' }, D.days.map(d => {
     const dt = new Date(d.date + 'T00:00:00Z');
-    return h('button', { role: 'tab', 'aria-current': d.id === day.id ? 'true' : null, class: tday?.id === d.id ? 'today' : null,
+    return h('button', { role: 'tab', 'aria-current': d.id === day.id ? 'true' : null, class: tday?.id === d.id ? 'today' : (d.date < np.date ? 'done' : null),
       onclick: () => { dayId = d.id; render(); scrollTo(0, 0); } },
       h('span', {}, dt.toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'UTC' })),
       h('b', { class: 'num' }, dt.getUTCDate()),
@@ -460,14 +489,16 @@ function renderDays() {
   const backs = D.backups.filter(b => b.stops.some(s => s.date === day.date));
   return [strip, h('div', { class: 'wrap' },
     h('div', { class: 'dayhead' }, h('div', { class: 'date' }, `${fmtDate(day.date)} · ${day.label}`), h('h1', {}, day.title),
+      stationSign(day),
       h('div', { class: 'facts' }, dayFacts(day))),
    h('div', { class: 'cols' }, h('div', { class: 'main' },
-    h('div', { class: 'sec' }, 'The plan', h('small', {}, 'Tap a stop for details')),
+    h('div', { class: 'sec' }, 'The plan', h('small', {}, 'Open a stop for details')),
     timeline(day, np),
     h('div', { class: 'acts' }, h('button', { class: 'btn ghost', onclick: () => askWho(() => stopForm(day)) }, svg('plus'), 'Add a stop to this day'))),
     h('aside', { class: 'side' },
-    dayTasks(day),
+    hasTasks(day) ? dayTasks(day) : null,
     ht ? [h('div', { class: 'sec' }, 'Where you sleep'), hotelCard(ht, false)] : null,
+    hasTasks(day) ? null : dayTasks(day),
     backs.length ? [h('div', { class: 'sec' }, 'If plans change'), backs.map(b => h('details', { class: 'fold' },
       h('summary', {}, b.title), h('div', { class: 'in' }, timeline({ date: '', stops: b.stops }, null))))] : null)))];
 }
@@ -482,17 +513,17 @@ function renderIdeas() {
     const q = iq.trim().toLowerCase();
     const hits = D.ideas.filter(i => (iarea === 'All' || i.area === iarea) && (itype === 'All' || (SH.idea[i.name]?.[who()] || '') === itype) &&
       (!q || [i.name, i.type, i.subArea, i.goodFor, i.note, i.day, i.area].join(' ').toLowerCase().includes(q)));
-    list.replaceChildren(...(hits.length ? hits.map(ideaCard) : [h('p', { class: 'empty' }, 'Nothing matches. Try a different word or area.')]));
+    list.replaceChildren(...(hits.length ? hits.map(ideaCard) : [h('p', { class: 'empty' }, itype !== 'All' && !q ? (who() ? 'Nothing picked here yet. Tap Want, Maybe or Skip on any idea.' : 'Tap Want, Maybe or Skip on an idea first, and say who you are.') : 'Nothing matches. Try a different word or area.')]));
     count.textContent = `${hits.length} of ${D.ideas.length}`;
   };
   const count = h('small', {});
   const chipRow = (vals, get, set) => h('div', { class: 'chips' }, vals.map(([v, label]) => h('button', { class: 'chip', 'aria-pressed': String(get() === v),
     onclick: (e) => { set(v); e.currentTarget.parentNode.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', String(c === e.currentTarget))); draw(); } }, label)));
-  const wishIn = h('input', { placeholder: 'Something you want to do', 'aria-label': 'Add a wish', enterkeyhint: 'done' });
+  const wishIn = h('input', { placeholder: 'Add a wish', 'aria-label': 'Add a wish', enterkeyhint: 'done' });
   const wishList = h('div', {});
   const drawWishes = () => wishList.replaceChildren(...SH.wishes.map((w) => h('div', { class: 'check' },
     h('span', { class: 'box' }), h('div', { class: 'txt' }, h('span', {}, w.text), h('small', {}, 'From ' + w.who)),
-    h('button', { class: 'x', 'aria-label': 'Remove ' + w.text, onclick: () => { emit('wishDel', w.id); drawWishes(); } }, svg('x')))));
+    armed(h('button', { class: 'x', 'aria-label': 'Remove ' + w.text }, svg('x')), 'Sure?', () => { emit('wishDel', w.id); drawWishes(); }))));
   const addWish = () => { const v = wishIn.value.trim(); if (!v) return; askWho(() => { emit('wish', v); wishIn.value = ''; drawWishes(); }); };
   wishIn.addEventListener('keydown', e => { if (e.key === 'Enter') addWish(); });
   drawWishes();
@@ -510,6 +541,11 @@ function renderIdeas() {
   draw();
   return out;
 }
+// The day an idea belongs to: the one it names, else the first day in its area, else today.
+function ideaDay(i) {
+  return D.days.find(d => i.day && fmtDate(d.date) === i.day) || D.days.find(d => i.area && dayAreas(d).some(a => a === i.area || i.area.includes(a.split(' ')[0])))
+    || D.days.find(d => i.area && d.title.includes(i.area.split(' ')[0])) || todayDay() || D.days[1];
+}
 function ideaCard(i) {
   const mine = () => SH.idea[i.name]?.[who()] || '';
   const others = h('div', { class: 'meta' });
@@ -526,7 +562,7 @@ function ideaCard(i) {
     i.goodFor ? h('p', {}, i.goodFor) : null,
     i.note ? h('p', {}, i.note) : null,
     h('div', { class: 'row' }, ext(mapUrl(i.place || i.name), 'btn sm', svg('pin'), 'Map'), seg), others,
-    h('div', { class: 'row' }, h('button', { class: 'btn ghost sm', onclick: () => askWho(() => stopForm(todayDay() || D.days[1], null, { plan: i.name, place: i.place || i.name })) }, svg('plus'), 'Add to a day')));
+    h('div', { class: 'row' }, h('button', { class: 'btn ghost sm', onclick: () => askWho(() => stopForm(ideaDay(i), null, { plan: i.name, place: i.place || i.name })) }, svg('plus'), 'Add to a day')));
 }
 
 // ---------- Bookings ----------
@@ -563,7 +599,7 @@ function checkRow({ text, note, tel, done, onToggle, onRemove }) {
     onclick: () => { const v = onToggle(); row.classList.toggle('done', v); box.setAttribute('aria-checked', String(v)); } }, h('i', {}));
   row.append(box, h('div', { class: 'txt' }, h('span', {}, text), note ? h('small', {}, note) : null,
     tel ? h('small', {}, h('a', { href: 'tel:' + tel.replace(/[^+\d]/g, '') }, 'Call ' + tel)) : null),
-    onRemove ? h('button', { class: 'x', 'aria-label': 'Remove ' + text, onclick: onRemove }, svg('x')) : h('span', {}));
+    onRemove ? armed(h('button', { class: 'x', 'aria-label': 'Remove ' + text }, svg('x')), 'Sure?', onRemove) : h('span', {}));
   return row;
 }
 function myList(key, title, placeholder) {
@@ -591,6 +627,9 @@ function renderMore() {
     done: SH.todo[t.task] ?? /done/i.test(t.status), onToggle: () => { const v = !(SH.todo[t.task] ?? /done/i.test(t.status)); emit('todo', t.task, { done: v }); return v; } });
   return [h('div', { class: 'ptitle' }, h('h1', {}, 'More'), h('p', {}, 'Lists, documents and things to know.')),
     h('div', { class: 'wrap masonry' },
+      h('section', { class: 'grp' },
+      h('div', { class: 'sec' }, 'Emergency numbers in Japan'),
+      h('section', { class: 'card' }, D.emergency.map(e => h('a', { class: 'filebtn', href: 'tel:' + e.v.replace(/[^#+\d]/g, ''), style: 'text-decoration:none' }, svg('phone'), h('span', {}, e.k, h('small', { class: 'num' }, e.v)))))),
       installCard() ? h('section', { class: 'grp' }, h('div', { class: 'sec' }, 'App'), installCard()) : null,
       isMe() ? h('section', { class: 'grp' }, [h('div', { class: 'sec' }, 'My list', h('small', {}, 'Only on this device')),
         myList('book', 'Bookings to make', 'A booking to make'), myList('do', 'Want to do', 'Something to do'), myList('buy', 'Want to buy', 'Something to buy')]) : null,
@@ -620,10 +659,7 @@ function renderMore() {
         D.weatherNote ? h('p', { class: 'small muted' }, D.weatherNote) : null,
         D.weather.map(w => h('div', { style: 'padding:8px 0' }, h('div', { class: 'small muted' }, w.dateLabel || fmtDate(w.date)), h('b', {}, `${w.place}: ${w.summary}, ${w.high} / ${w.low}`), w.watch ? h('p', { class: 'small muted' }, w.watch) : null))))),
       h('section', { class: 'grp' },
-      h('div', { class: 'sec' }, 'Emergency numbers in Japan'),
-      h('section', { class: 'card' }, D.emergency.map(e => h('a', { class: 'filebtn', href: 'tel:' + e.v.replace(/[^#+\d]/g, ''), style: 'text-decoration:none' }, svg('phone'), h('span', {}, e.k, h('small', { class: 'num' }, e.v)))))),
-      h('section', { class: 'grp' },
-      h('div', { class: 'sec' }, 'This phone belongs to'), whoRow,
+      h('div', { class: 'sec' }, 'This device belongs to'), whoRow,
       h('p', { class: 'note-local' }, syncNote()),
       h('p', { class: 'note-local' }, `Trip details last refreshed ${new Date(D.built).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}. `)))];
 }
@@ -650,6 +686,7 @@ function taskRow(t, showWho) {
     onRemove: () => { emit('taskDel', t.id); render(); } });
 }
 // Shown inside a day: everyone's items for that day or its area.
+const hasTasks = (day) => { const a = dayAreas(day); return SH.tasks.some(t => t.day === day.id || (t.area && a.includes(t.area))); };
 function dayTasks(day) {
   const areas = dayAreas(day);
   const list = SH.tasks.filter(t => t.day === day.id || (t.area && areas.includes(t.area)));
