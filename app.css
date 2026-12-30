@@ -488,3 +488,39 @@ b.late{color:var(--red)}
 @media (min-width:1180px) and (prefers-color-scheme:dark){.days::before,.brand b{color:var(--on-indigo2)} .days button[aria-current=true]{background:var(--indigo)}}
 @media (min-width:900px) and (max-width:1179.9px){.days{justify-content:center}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* editing: row actions, rearrange, bookings */
+.rowacts{display:flex;align-items:flex-start}
+.sec .btn.sm{margin-left:auto;font-family:var(--sans,inherit);min-height:40px}
+.line.arr .stop.mv{display:grid;grid-template-columns:1fr auto;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 10px 10px 14px;text-align:left}
+.mvb{display:flex;gap:6px;align-items:center}
+.mvb button{min-width:46px;height:46px;border-radius:12px;background:var(--sand);color:var(--ink);display:grid;place-items:center;font-weight:600;font-size:14px}
+.mvb button.day{padding:0 10px}
+.mvb button[disabled]{opacity:.3}
+.mvb button:active{transform:scale(.96)}
+.jump{position:sticky;top:0;z-index:5;display:flex;gap:8px;overflow-x:auto;padding:10px 20px;margin:0 auto 4px;max-width:46rem;background:var(--paper);scrollbar-width:none;border-bottom:1px solid var(--line)}
+.jump::-webkit-scrollbar{display:none}
+.jump .chip{flex:none;display:inline-flex;align-items:center;gap:6px}
+.jump .chip .i{width:18px;height:18px}
+#bk-flights,#bk-van,#bk-hotels,#bk-more,#bk-files{scroll-margin-top:72px}
+.bk{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px 16px;box-shadow:var(--shadow);margin-bottom:12px}
+.bk-top{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:14.5px;color:var(--ink2)}
+.bk-type{background:var(--indigo);color:#fff;border-radius:99px;padding:3px 10px;font-size:13px;font-weight:600;letter-spacing:.02em}
+.bk h3{font-family:var(--serif);font-size:21px;line-height:1.25;margin:10px 0 2px}
+.bk-p{color:var(--ink2)}.bk-n{color:var(--ink2);font-size:15px;margin-top:4px}
+.bk .st-row{display:flex;justify-content:space-between;align-items:center;margin-top:10px}
+.bk .acts{flex-wrap:wrap;margin-top:12px}.bk .acts .btn{flex:0 1 auto}
+@media (min-width:1180px){.jump{max-width:1180px;padding-left:var(--gut);padding-right:var(--gut)}}
+
+.frow{display:grid;grid-template-columns:52px 1fr;align-items:center;gap:6px;margin-top:8px}
+.frow > span{font-size:13px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--ink3)}
+.frow .chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0;padding:2px 0}
+.frow .chips::-webkit-scrollbar{display:none}
+.frow .chip{flex:none}
+@media (min-width:900px){.frow .chips{flex-wrap:wrap}}
+.bk .st-row small{color:var(--ink3);font-size:14.5px}
+.sec .btn.sm{font-family:var(--body);font-size:15px}
+.line.arr li{margin-bottom:10px}
+.line.arr .stop.mv{grid-template-columns:1fr;gap:10px;width:100%;padding:12px 14px}
+.line.arr .mvb{justify-content:flex-start}
+.line.arr .mvb button.day{white-space:nowrap;padding:0 14px;margin-left:auto;background:transparent;border:1px solid var(--line)}

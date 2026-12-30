@@ -25,6 +25,11 @@ const ICONS = {
   dir: '<path d="M12 3l9 9-9 9-9-9z"/><path d="M9 14v-3h5M12 9l2 2-2 2"/>',
   van: '<path d="M3 16V7h10l4 4h3a1 1 0 011 1v4h-2M3 16h2M9 16h6"/><circle cx="7" cy="16.5" r="2"/><circle cx="17" cy="16.5" r="2"/>',
   x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  edit: '<path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"/>',
+  up: '<path d="M12 19V5M6 11l6-6 6 6"/>',
+  down: '<path d="M12 5v14M6 13l6 6 6-6"/>',
+  link: '<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1"/>',
+  swap: '<path d="M7 4v16M3 8l4-4 4 4M17 20V4M13 16l4 4 4-4"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6L7 7M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4"/>',
   road: '<path d="M8 3L5 21M16 3l3 18M12 4v3M12 11v3M12 18v3"/>',
   warn: '<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17v.5"/>',
@@ -89,7 +94,7 @@ const save = () => store.set('tabi:state', S);
 
 let D; // trip data, with everyone's changes applied
 let BASE = ''; // the trip as last built from the sheet
-let SH = { idea: {}, todo: {}, wishes: [], tasks: [] }; // shared picks, ticks, wishes and personal lists
+let SH = { idea: {}, todo: {}, wishes: [], tasks: [], bookings: [] }; // shared picks, ticks, wishes and personal lists
 const outbox = store.get('tabi:outbox', []); // changes not yet sent
 let remote = store.get('tabi:remote', []); // changes everyone has made
 const OLD_NAMES = { Niracha: 'Nana' };
@@ -120,13 +125,29 @@ function applyChange(c) {
   else if (c.kind === 'task') SH.tasks.push({ id: c.id, text: c.item, who: c.who, day: x.day || '', area: x.area || '', done: false });
   else if (c.kind === 'taskDone') { const t = SH.tasks.find(t => t.id === c.item); if (t) t.done = !!x.done; }
   else if (c.kind === 'taskDel') SH.tasks = SH.tasks.filter(t => t.id !== c.item);
+  else if (c.kind === 'taskEdit') { const t = SH.tasks.find(t => t.id === c.item); if (t) { if (x.text) t.text = x.text; t.day = x.day || ''; t.area = x.area || ''; } }
+  else if (c.kind === 'wishEdit') { const w = SH.wishes.find(w => w.id === c.item); if (w && x.text) w.text = x.text; }
+  else if (c.kind === 'booking') SH.bookings.push({ id: c.id, who: c.who, title: c.item, ...x });
+  else if (c.kind === 'bookingEdit') { const b = SH.bookings.find(b => b.id === c.item); if (b) Object.assign(b, x, { who: c.who }); }
+  else if (c.kind === 'bookingDel') SH.bookings = SH.bookings.filter(b => b.id !== c.item);
+  else if (c.kind === 'stopMove') {
+    const [d, st] = findStop(c.item); const to = D.days.find(q => q.id === x.day) || d; if (!st) return;
+    d.stops.splice(d.stops.indexOf(st), 1); st.by = c.who;
+    if (x.before === '@time') return placeStop(to, st);
+    let at = x.before ? to.stops.findIndex(q => q.key === x.before) : -1;
+    if (at < 0) { at = to.stops.findIndex(q => q.nextDay); if (at < 0) at = to.stops.length; }
+    to.stops.splice(at, 0, st);
+    // a time that no longer fits between its neighbours is dropped, not shown wrong
+    const prev = to.stops.slice(0, at).reverse().find(q => q.t), next = to.stops.slice(at + 1).find(q => q.t && !q.nextDay);
+    if (st.t && ((prev && prev.t > st.t) || (next && next.t < st.t))) { st.t = ''; st.time = ''; }
+  }
   else if (c.kind === 'stopAdd') {
     const d = D.days.find(d => d.id === x.day);
     if (d) placeStop(d, { key: c.id, time: x.time || '', t: hm(x.time), plan: c.item, place: x.place || c.item, getting: '', note: x.note || '', optional: false, by: c.who });
   } else if (c.kind === 'stopEdit') {
     const [d, st] = findStop(c.item); if (!st) return;
     for (const k of ['time', 'plan', 'place', 'note']) if (typeof x[k] === 'string') st[k] = x[k];
-    if (typeof x.time === 'string') { st.t = hm(x.time) || st.t; placeStop(d, st); }
+    if (typeof x.time === 'string' && hm(x.time) !== st.t) { st.t = hm(x.time); st.time = hm(x.time) || x.time; placeStop(d, st); }
     st.by = c.who;
   } else if (c.kind === 'stopDel') { const [d, st] = findStop(c.item); if (st) d.stops.splice(d.stops.indexOf(st), 1); }
 }
@@ -134,7 +155,7 @@ function rebuild() {
   D = JSON.parse(BASE);
   D.files ??= []; D.ideas ??= []; D.backups ??= []; D.config ??= {};
   D.days.forEach(d => d.stops.forEach((st, i) => { st.key = `${d.id}:${i}`; }));
-  SH = { idea: {}, todo: {}, wishes: [], tasks: [] };
+  SH = { idea: {}, todo: {}, wishes: [], tasks: [], bookings: [] };
   const seen = new Set(remote.map(r => r.id));
   for (const c of [...remote, ...outbox.filter(o => !seen.has(o.id))]) { try { applyChange(c); } catch { /* skip a bad row */ } }
 }
@@ -177,13 +198,14 @@ function stopForm(day, stop, preset) {
     h(attrs?.rows ? 'textarea' : 'input', { ...attrs, value: f[key], oninput: (e) => { f[key] = e.target.value; } }, attrs?.rows ? f[key] : null));
   const save = () => {
     if (!f.plan.trim()) return toast('Say what the stop is first');
-    if (stop) emit('stopEdit', stop.key, { time: f.time, plan: f.plan.trim(), place: f.place.trim() || stop.place, note: f.note.trim() });
+    if (stop) { emit('stopEdit', stop.key, { time: f.time, plan: f.plan.trim(), place: f.place.trim() || stop.place, note: f.note.trim() });
+      if (dsel !== day.id) { emit('stopMove', stop.key, { day: dsel, before: '@time' }); dayId = dsel; } }
     else emit('stopAdd', f.plan.trim(), { day: dsel, time: f.time, place: f.place.trim(), note: f.note.trim() });
     closeLayer(); if (!stop) dayId = dsel; setTimeout(() => { render(); toast(stop ? 'Saved' : 'Added to the plan'); }, 80);
   };
   const sheet = h('div', { class: 'sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': stop ? 'Change this stop' : 'Add a stop' },
     h('div', { class: 'grab' }), h('div', { class: 'top' }, h('h2', {}, stop ? 'Change this stop' : 'Add a stop'), closeBtn()),
-    stop ? null : h('label', { class: 'field' }, h('span', {}, 'Day'), h('select', { onchange: (e) => { dsel = e.target.value; } },
+    h('label', { class: 'field' }, h('span', {}, stop ? 'Day (pick another to move it)' : 'Day'), h('select', { onchange: (e) => { dsel = e.target.value; } },
       D.days.map(d => h('option', { value: d.id, selected: d.id === day.id }, `${fmtDate(d.date)} · ${d.title}`)))),
     inp('Around what time (optional)', 'time', { type: 'time' }),
     inp('What', 'plan', { type: 'text', placeholder: 'Coffee at a kissaten', enterkeyhint: 'next' }),
@@ -369,7 +391,21 @@ function stopState(day, i, np) {
   if (i < cur) return 'past'; if (i === cur) return 'now';
   return t ? '' : '';
 }
-function timeline(day, np) {
+let arrange = false;
+function timeline(day, np, canArrange) {
+  if (canArrange && arrange) {
+    const mv = day.stops.filter(s => s.key && !s.nextDay);
+    const go = (s, dir) => { const i = mv.indexOf(s), j = i + dir; if (j < 0 || j >= mv.length) return;
+      const before = dir < 0 ? mv[j].key : (mv[j + 1]?.key || '');
+      askWho(() => { emit('stopMove', s.key, { day: day.id, before }); render(); }); };
+    return h('ol', { class: 'line arr' }, day.stops.map((s) => { const i = mv.indexOf(s);
+      return h('li', {}, h('span', { class: 't num' }, s.time || ''), h('span', { class: 'dot' }),
+        h('div', { class: 'stop mv' }, h('span', { class: 'ttl' }, s.plan.replace(/^Optional:\s*/, '')),
+          i < 0 ? null : h('span', { class: 'mvb' },
+            h('button', { 'aria-label': 'Move up: ' + s.plan, disabled: i === 0 ? '' : null, onclick: () => go(s, -1) }, svg('up')),
+            h('button', { 'aria-label': 'Move down: ' + s.plan, disabled: i === mv.length - 1 ? '' : null, onclick: () => go(s, 1) }, svg('down')),
+            h('button', { class: 'day', onclick: () => askWho(() => stopForm(day, s)) }, 'Other day')))); }));
+  }
   return h('ol', { class: 'line' }, day.stops.map((s, i) => {
     const st = stopState(day, i, np);
     return h('li', { class: [st, s.optional ? 'opt' : ''].join(' ').trim() },
@@ -549,10 +585,12 @@ function renderDays() {
     h('div', { class: 'dayhead' }, h('div', { class: 'date' }, `${fmtDate(day.date)} · ${day.label}`), h('h1', {}, day.title),
       routeStrip(day), dayTiles(day)),
    h('div', { class: 'cols' }, h('div', { class: 'main' },
-    h('div', { class: 'sec' }, 'The plan', h('small', {}, 'Open a stop for details')),
-    timeline(day, np),
+    h('div', { class: 'sec' }, 'The plan', h('button', { class: 'btn sm ' + (arrange ? 'ind' : 'ghost'), 'aria-pressed': String(arrange), onclick: () => { arrange = !arrange; render(); } }, svg(arrange ? 'x' : 'swap'), arrange ? 'Done' : 'Rearrange')),
+    arrange ? h('p', { class: 'note-local', style: 'margin:0 0 10px' }, 'Use the arrows to change the order. A time that no longer fits is cleared, so set it again if you need it.') : null,
+    timeline(day, np, true),
     h('div', { class: 'acts' }, h('button', { class: 'btn ghost', onclick: () => askWho(() => stopForm(day)) }, svg('plus'), 'Add a stop to this day'))),
     h('aside', { class: 'side' },
+    dayBookings(day).length ? [h('div', { class: 'sec' }, 'Booked for this day'), dayBookings(day).map(bookingCard)] : null,
     hasTasks(day) ? dayTasks(day) : null,
     ht ? [h('div', { class: 'sec' }, 'Where you sleep'), hotelCard(ht, false)] : null,
     hasTasks(day) ? null : dayTasks(day),
@@ -562,35 +600,46 @@ function renderDays() {
 
 // ---------- Ideas ----------
 let iq = '', iarea = 'All', itype = 'All';
+let igroup = 'area';
 function renderIdeas() {
   const ORDER = ['Kanazawa', 'Nagano and Togakushi', 'Hakuba', 'Matsumoto', 'Lake Yamanaka and Fuji', 'Hakone', 'Tokyo'];
   const areas = ['All', ...[...new Set(D.ideas.map(i => i.area).filter(Boolean))].sort((x, y) => (ORDER.indexOf(x) + 99) % 99 - (ORDER.indexOf(y) + 99) % 99)];
   const list = h('div', { class: 'groups' });
+  const typeOf = (i) => { const t = (i.type || '') + ' ' + (i.type ? '' : i.name);
+    return /cafe|coffee|restaurant|baker|tea|sushi|food|ramen|soba|izakaya|pizza|sweets|dessert|bar\b/i.test(t) && !/jazz/i.test(t) ? 'Food and drink'
+      : /jazz|music|live/i.test(t) ? 'Jazz and music'
+      : /ski|snow|gear|lift|sled/i.test(t) ? 'Snow'
+      : /onsen|bath/i.test(t) ? 'Onsen'
+      : /shop|thrift|store|market|mall|outlet/i.test(t) ? 'Shopping'
+      : /view|landmark|district|neighbourhood|museum|shrine|temple|castle|garden|park|street|sight|walk/i.test(t) ? 'Sights and walks' : 'Other'; };
   let openArea = (todayDay() && areas.find(a => dayAreas(todayDay()).some(x => x === a || a.includes(x.split(' ')[0])))) || areas[1];
   const draw = () => {
     const q = iq.trim().toLowerCase();
-    const hits = D.ideas.filter(i => (itype === 'All' || (SH.idea[i.name]?.[who()] || '') === itype) &&
+    const hits = D.ideas.filter(i => (itype === 'All' || (SH.idea[i.name]?.[who()] || '') === itype) && (iarea === 'All' || i.area === iarea) &&
       (!q || [i.name, i.type, i.subArea, i.goodFor, i.note, i.day, i.area].join(' ').toLowerCase().includes(q)));
-    const groups = areas.slice(1).map(a => [a, hits.filter(i => i.area === a)]).filter(([, l]) => l.length);
+    const keys = igroup === 'type' ? [...new Set(hits.map(typeOf))].sort((x, y) => hits.filter(i => typeOf(i) === y).length - hits.filter(i => typeOf(i) === x).length) : areas.slice(1);
+    const groups = keys.map(a => [a, hits.filter(i => (igroup === 'type' ? typeOf(i) : i.area) === a)]).filter(([, l]) => l.length);
+    secLabel.textContent = igroup === 'type' ? 'By type' : 'By area';
     list.replaceChildren(...(groups.length ? groups.map(([a, l]) => {
       const body = h('div', { class: 'grid' }); let built = false;
       const fill = () => { if (!built) { built = true; body.append(...l.map(ideaCard)); } };
       const wants = l.filter(i => Object.values(SH.idea[i.name] || {}).includes('want')).length;
-      const det = h('details', { class: 'group', open: !!q || itype !== 'All' || a === openArea, ontoggle: () => { if (det.open) { fill(); openArea = a; } } },
+      const det = h('details', { class: 'group', open: !!q || itype !== 'All' || groups.length === 1 || (igroup === 'area' && a === openArea), ontoggle: () => { if (det.open) { fill(); if (igroup === 'area') openArea = a; } } },
         h('summary', {}, h('b', {}, a), h('span', {}, `${l.length} idea${l.length > 1 ? 's' : ''}${wants ? ` · ${wants} wanted` : ''}`), svg('chev')), body);
       if (det.open) fill();
       return det;
     }) : [h('p', { class: 'empty' }, itype !== 'All' && !q ? (who() ? 'Nothing picked here yet. Tap Want, Maybe or Skip on any idea.' : 'Tap Want, Maybe or Skip on an idea first, and say who you are.') : 'Nothing matches. Try a different word.')]));
     count.textContent = `${hits.length} of ${D.ideas.length}`;
   };
-  const count = h('small', {});
+  const count = h('small', {}), secLabel = h('span', {}, 'By area');
   const chipRow = (vals, get, set) => h('div', { class: 'chips' }, vals.map(([v, label]) => h('button', { class: 'chip', 'aria-pressed': String(get() === v),
     onclick: (e) => { set(v); e.currentTarget.parentNode.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', String(c === e.currentTarget))); draw(); } }, label)));
   const wishIn = h('input', { placeholder: 'Add a wish', 'aria-label': 'Add a wish', enterkeyhint: 'done' });
   const wishList = h('div', {});
   const drawWishes = () => wishList.replaceChildren(...SH.wishes.map((w) => h('div', { class: 'check' },
     h('span', { class: 'box' }), h('div', { class: 'txt' }, h('span', {}, w.text), h('small', {}, 'From ' + w.who)),
-    armed(h('button', { class: 'x', 'aria-label': 'Remove ' + w.text }, svg('x')), 'Sure?', () => { emit('wishDel', w.id); drawWishes(); }))));
+    h('span', { class: 'rowacts' }, h('button', { class: 'x', 'aria-label': 'Change ' + w.text, onclick: () => textSheet('Change this wish', w.text, (v) => { emit('wishEdit', w.id, { text: v }); drawWishes(); }) }, svg('edit')),
+      armed(h('button', { class: 'x', 'aria-label': 'Remove ' + w.text }, svg('x')), 'Sure?', () => { emit('wishDel', w.id); drawWishes(); })))));
   const addWish = () => { const v = wishIn.value.trim(); if (!v) return; askWho(() => { emit('wish', v); wishIn.value = ''; drawWishes(); }); };
   wishIn.addEventListener('keydown', e => { if (e.key === 'Enter') addWish(); });
   drawWishes();
@@ -598,8 +647,10 @@ function renderIdeas() {
     h('div', { class: 'wrap cols' }, h('div', { class: 'main' },
       h('div', { class: 'filters' },
         h('input', { class: 'search', type: 'search', placeholder: 'Search: jazz, thrift, cafe…', 'aria-label': 'Search ideas', value: iq, oninput: (e) => { iq = e.target.value; draw(); } }),
-        chipRow([['All', 'Everything'], ['want', 'Want'], ['maybe', 'Maybe'], ['skip', 'Skip']], () => itype, v => itype = v)),
-      h('div', { class: 'sec' }, 'By area', count), list),
+        h('div', { class: 'frow' }, h('span', {}, 'Area'), chipRow(areas.map(a => [a, a === 'All' ? 'All areas' : a.replace(' and Togakushi', '').replace('Lake Yamanaka and Fuji', 'Fuji')]), () => iarea, v => iarea = v)),
+        h('div', { class: 'frow' }, h('span', {}, 'Picks'), chipRow([['All', 'Everything'], ['want', 'Want'], ['maybe', 'Maybe'], ['skip', 'Skip']], () => itype, v => itype = v)),
+        h('div', { class: 'frow' }, h('span', {}, 'Group'), chipRow([['area', 'By area'], ['type', 'By type']], () => igroup, v => igroup = v))),
+      h('div', { class: 'sec' }, secLabel, count), list),
      h('aside', { class: 'side' },
       h('div', { class: 'sec' }, 'Your own wishes'),
       h('div', { class: 'card' }, wishList, h('div', { class: 'addrow' }, wishIn, h('button', { class: 'btn ind sm', onclick: addWish }, svg('plus'), 'Add')),
@@ -631,12 +682,54 @@ function ideaCard(i) {
 }
 
 // ---------- Bookings ----------
+const BTYPES = ['Restaurant', 'Activity', 'Tickets', 'Transport', 'Stay', 'Other'];
+function bookingForm(b) {
+  const f = { type: b?.type || 'Restaurant', title: b?.title || '', date: b?.date || '', time: b?.time || '', place: b?.place || '', ref: b?.ref || '', link: b?.link || '', note: b?.note || '' };
+  const inp = (label, key, attrs) => h('label', { class: 'field' }, h('span', {}, label), h('input', { type: 'text', ...attrs, value: f[key], oninput: (e) => { f[key] = e.target.value; } }));
+  const save = () => {
+    if (!f.title.trim()) return toast('Give the booking a name first');
+    if (f.link.trim() && !/^https:\/\//i.test(f.link.trim())) return toast('The link should start with https://');
+    const data = { type: f.type, date: f.date, time: f.time, place: f.place.trim(), ref: f.ref.trim(), link: f.link.trim(), note: f.note.trim() };
+    if (b) emit('bookingEdit', b.id, { title: f.title.trim(), ...data }); else emit('booking', f.title.trim(), data);
+    closeLayer(); setTimeout(() => { render(); toast(b ? 'Saved' : 'Booking added'); }, 80);
+  };
+  const sheet = h('div', { class: 'sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': b ? 'Change this booking' : 'Add a booking' },
+    h('div', { class: 'grab' }), h('div', { class: 'top' }, h('h2', {}, b ? 'Change this booking' : 'Add a booking'), closeBtn()),
+    h('label', { class: 'field' }, h('span', {}, 'Kind'), h('select', { onchange: (e) => { f.type = e.target.value; } }, BTYPES.map(t => h('option', { value: t, selected: t === f.type }, t)))),
+    inp('Name', 'title', { placeholder: 'Dinner at Marumo' }),
+    h('label', { class: 'field' }, h('span', {}, 'Day'), h('select', { onchange: (e) => { f.date = e.target.value; } },
+      [h('option', { value: '', selected: !f.date }, 'No day yet'), ...D.days.map(d => h('option', { value: d.date, selected: d.date === f.date }, `${fmtDate(d.date)} · ${d.title}`))])),
+    inp('Time (optional)', 'time', { type: 'time' }),
+    inp('Place (used for the Map button)', 'place', {}),
+    inp('Booking number or name it is under', 'ref', {}),
+    inp('Link to the confirmation (optional)', 'link', { type: 'url', placeholder: 'https://', inputmode: 'url' }),
+    inp('Note (optional)', 'note', {}),
+    h('div', { class: 'acts' }, h('button', { class: 'btn pri', onclick: save }, b ? 'Save' : 'Add booking')));
+  const scrim = h('div', { class: 'scrim', onclick: (e) => { if (e.target === scrim) closeLayer(); } }, sheet); openLayer(scrim);
+}
+function bookingCard(b) {
+  return h('section', { class: 'bk' },
+    h('div', { class: 'bk-top' }, h('span', { class: 'bk-type' }, b.type || 'Other'), h('span', { class: 'num' }, [b.date ? fmtDate(b.date) : 'No day yet', b.time].filter(Boolean).join(' · '))),
+    h('h3', {}, b.title), b.place ? h('p', { class: 'bk-p' }, b.place) : null, b.note ? h('p', { class: 'bk-n' }, b.note) : null,
+    b.ref ? h('div', { class: 'st-row' }, h('small', {}, 'Booking'), copyBtn(b.ref)) : null,
+    h('div', { class: 'acts' },
+      b.place ? ext(mapUrl(b.place), 'btn sm', svg('pin'), 'Map') : null,
+      b.link && /^https:\/\//i.test(b.link) ? ext(b.link, 'btn sm', svg('link'), 'Confirmation') : null,
+      h('button', { class: 'btn ghost sm', onclick: () => askWho(() => bookingForm(b)) }, svg('edit'), 'Change'),
+      armed(h('button', { class: 'btn ghost sm' }, 'Remove'), 'Tap again', () => askWho(() => { emit('bookingDel', b.id); render(); toast('Booking removed'); }))),
+    h('p', { class: 'note-local' }, 'Added by ' + b.who));
+}
+const dayBookings = (day) => SH.bookings.filter(b => b.date === day.date).sort((a, b) => (a.time || '').localeCompare(b.time || ''));
 function renderBookings() {
+  const extra = [...SH.bookings].sort((a, b) => ((a.date || '9') + (a.time || '')).localeCompare((b.date || '9') + (b.time || '')));
+  const jump = (id) => document.getElementById(id)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+  const nav = h('nav', { class: 'jump', 'aria-label': 'Sections' }, [['bk-flights', 'plane', 'Flights'], ['bk-van', 'van', 'Van'], ['bk-hotels', 'bed', 'Hotels'], ['bk-more', 'book', extra.length ? `More (${extra.length})` : 'More'], ['bk-files', 'file', 'Files']]
+    .map(([id, ic, label]) => h('button', { class: 'chip', onclick: () => jump(id) }, svg(ic), label)));
   const fl = D.flights;
   const flightFiles = D.files.filter(f => f.kind === 'flight'), vanFiles = D.files.filter(f => f.kind === 'van');
-  return [h('div', { class: 'ptitle' }, h('h1', {}, 'Bookings'), h('p', {}, 'Flights, the van, hotels and every confirmation.')),
+  return [h('div', { class: 'ptitle' }, h('h1', {}, 'Bookings'), h('p', {}, 'Flights, the van, hotels and every confirmation.')), nav,
     h('div', { class: 'wrap cols' }, h('div', { class: 'main' },
-      h('div', { class: 'sec' }, 'Flights'),
+      h('div', { class: 'sec', id: 'bk-flights' }, 'Flights'),
       fl.legs.map(l => { const code = (t) => (t.match(/\(([A-Z]{3})\)/) || [])[1] || t.slice(0, 3).toUpperCase(), city = (t) => t.replace(/\s*\([A-Z]{3}\)/, '');
         return h('section', { class: 'pass' },
           h('div', { class: 'ps-top' }, h('span', {}, svg('plane'), `${fl.airline} ${l.flight}`), h('b', {}, l.dateLabel || fmtDate(l.date))),
@@ -653,38 +746,53 @@ function renderBookings() {
       fl.returnNight?.length ? h('details', { class: 'fold' }, h('summary', {}, 'Flight home: the evening of Sat 9 Jan'),
         h('div', { class: 'in' }, h('ol', { class: 'steps' }, fl.returnNight.map(s => h('li', {}, h('span', { class: 't num' }, s.time), h('span', {}, s.step)))),
           fl.note ? h('p', { class: 'small muted', style: 'margin-top:8px' }, fl.note) : null)) : null,
-      h('div', { class: 'sec' }, 'Van'),
+      h('div', { class: 'sec', id: 'bk-van' }, 'Van'),
       (() => { const get = (k) => D.van.items.find(i => i.k === k)?.v || ''; const lead = ['Pick up', 'Pick-up place', 'Return', 'Return place'];
         const tile = (lab, when, where) => { const [d, t] = when.split(/,\s*/); return h('div', { class: 'tile' }, h('div', { class: 'tl' }, svg('key'), lab), h('div', { class: 'big num' }, t || d), h('div', { class: 'tx' }, t ? d : ''), h('div', { class: 'tw plain' }, where)); };
         return [h('div', { class: 'tiles' }, tile('Pick up', get('Pick up'), get('Pick-up place')), tile('Return', get('Return'), get('Return place'))),
           h('details', { class: 'fold' }, h('summary', {}, 'Van details and rules'), h('div', { class: 'in' },
             h('dl', { class: 'kv', style: 'margin-top:0' }, D.van.items.filter(i => !lead.includes(i.k)).map(it => [h('dt', {}, it.k), h('dd', {}, it.v)])))),
           h('section', { class: 'card', style: 'padding:6px 14px' }, vanFiles.map(fileBtn))]; })(),
-      h('div', { class: 'sec' }, 'Hotels'),
-      h('div', { class: 'grid' }, D.hotels.map(x => hotelCard(x, true)))),
+      h('div', { class: 'sec', id: 'bk-hotels' }, 'Hotels'),
+      h('div', { class: 'grid' }, D.hotels.map(x => hotelCard(x, true))),
+      h('div', { class: 'sec', id: 'bk-more' }, 'More bookings', h('small', {}, 'Restaurants, lessons, tickets')),
+      extra.length ? h('div', { class: 'grid' }, extra.map(bookingCard)) : h('p', { class: 'muted', style: 'margin:0 2px 10px' }, 'Nothing here yet. Add a restaurant, a lesson or tickets once they are booked.'),
+      h('div', { class: 'acts' }, h('button', { class: 'btn ghost', onclick: () => askWho(() => bookingForm()) }, svg('plus'), 'Add a booking'))),
      h('aside', { class: 'side' },
-      h('div', { class: 'sec' }, 'All files'),
+      h('div', { class: 'sec', id: 'bk-files' }, 'All files'),
       h('section', { class: 'card' }, D.files.length ? D.files.map(fileBtn) : h('p', { class: 'muted' }, 'No files yet.'))))];
 }
 
 // ---------- More ----------
-function checkRow({ text, note, tel, done, onToggle, onRemove }) {
+function checkRow({ text, note, tel, done, onToggle, onRemove, onEdit }) {
   const row = h('div', { class: 'check' + (done ? ' done' : '') });
   const box = h('button', { class: 'box', role: 'checkbox', 'aria-checked': String(!!done), 'aria-label': text,
     onclick: () => { const v = onToggle(); row.classList.toggle('done', v); box.setAttribute('aria-checked', String(v)); } }, h('i', {}));
   row.append(box, h('div', { class: 'txt' }, h('span', {}, text), note ? h('small', {}, note) : null,
     tel ? h('small', {}, h('a', { href: 'tel:' + tel.replace(/[^+\d]/g, '') }, 'Call ' + tel)) : null),
-    onRemove ? armed(h('button', { class: 'x', 'aria-label': 'Remove ' + text }, svg('x')), 'Sure?', onRemove) : h('span', {}));
+    h('span', { class: 'rowacts' }, onEdit ? h('button', { class: 'x', 'aria-label': 'Change ' + text, onclick: onEdit }, svg('edit')) : null,
+      onRemove ? armed(h('button', { class: 'x', 'aria-label': 'Remove ' + text }, svg('x')), 'Sure?', onRemove) : null));
   return row;
+}
+function textSheet(title, value, onSave) {
+  let v = value;
+  const save = () => { if (!v.trim()) return toast('It cannot be empty'); closeLayer(); setTimeout(() => onSave(v.trim()), 80); };
+  const sheet = h('div', { class: 'sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
+    h('div', { class: 'grab' }), h('div', { class: 'top' }, h('h2', {}, title), closeBtn()),
+    h('label', { class: 'field' }, h('span', {}, 'Text'), h('input', { type: 'text', value, enterkeyhint: 'done', oninput: (e) => { v = e.target.value; }, onkeydown: (e) => { if (e.key === 'Enter') save(); } })),
+    h('div', { class: 'acts' }, h('button', { class: 'btn pri', onclick: save }, 'Save')));
+  const scrim = h('div', { class: 'scrim', onclick: (e) => { if (e.target === scrim) closeLayer(); } }, sheet); openLayer(scrim);
 }
 function myList(key, title, placeholder) {
   const box = h('div', {});
   const draw = () => {
     const seeds = (D.mylist?.[key] || []).filter(s => !S.myDone['hide:' + s.id]);
     box.replaceChildren(
-      ...seeds.map(s => checkRow({ ...s, done: S.myDone[s.id], onToggle: () => { S.myDone[s.id] = !S.myDone[s.id]; save(); return S.myDone[s.id]; },
+      ...seeds.map(s => checkRow({ ...s, text: S.myDone['text:' + s.id] || s.text, done: S.myDone[s.id],
+        onEdit: () => textSheet('Change this item', S.myDone['text:' + s.id] || s.text, (v) => { S.myDone['text:' + s.id] = v; save(); draw(); }), onToggle: () => { S.myDone[s.id] = !S.myDone[s.id]; save(); return S.myDone[s.id]; },
         onRemove: () => { S.myDone['hide:' + s.id] = true; save(); draw(); } })),
       ...S.my[key].map((it, n) => checkRow({ text: it.text, done: it.done, onToggle: () => { it.done = !it.done; save(); return it.done; },
+        onEdit: () => textSheet('Change this item', it.text, (v) => { it.text = v; save(); draw(); }),
         onRemove: () => { S.my[key].splice(n, 1); save(); draw(); } })));
   };
   const input = h('input', { placeholder, 'aria-label': 'Add to ' + title, enterkeyhint: 'done' });
@@ -739,25 +847,27 @@ function renderMore() {
       h('p', { class: 'note-local' }, `Trip details last refreshed ${new Date(D.built).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}. `)))];
 }
 
-function taskForm(preset) {
-  let text = '', where = preset || '';
+function taskForm(preset, task) {
+  let text = task?.text || '', where = task ? (task.day ? 'd:' + task.day : task.area ? 'a:' + task.area : '') : (preset || '');
   const opts = [['', 'General, no place or day'], ...AREAS.map(a => ['a:' + a, 'Area: ' + a]), ...D.days.map(d => ['d:' + d.id, `${fmtDate(d.date)} · ${d.title}`])];
   const save = () => {
     if (!text.trim()) return toast('Type what it is first');
-    emit('task', text.trim(), where.startsWith('d:') ? { day: where.slice(2) } : where.startsWith('a:') ? { area: where.slice(2) } : {});
-    closeLayer(); setTimeout(() => { render(); toast('Added to your list'); }, 80);
+    const w = where.startsWith('d:') ? { day: where.slice(2) } : where.startsWith('a:') ? { area: where.slice(2) } : {};
+    if (task) emit('taskEdit', task.id, { text: text.trim(), ...w }); else emit('task', text.trim(), w);
+    closeLayer(); setTimeout(() => { render(); toast(task ? 'Saved' : 'Added to your list'); }, 80);
   };
   const sheet = h('div', { class: 'sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Add to my list' },
-    h('div', { class: 'grab' }), h('div', { class: 'top' }, h('h2', {}, `Add to ${who()}'s list`), closeBtn()),
-    h('label', { class: 'field' }, h('span', {}, 'What do you want to do, see, eat or buy?'), h('input', { type: 'text', placeholder: 'Try the gold leaf ice cream', enterkeyhint: 'done',
+    h('div', { class: 'grab' }), h('div', { class: 'top' }, h('h2', {}, task ? `Change ${task.who}'s item` : `Add to ${who()}'s list`), closeBtn()),
+    h('label', { class: 'field' }, h('span', {}, 'What do you want to do, see, eat or buy?'), h('input', { type: 'text', value: text, placeholder: 'Try the gold leaf ice cream', enterkeyhint: 'done',
       oninput: (e) => { text = e.target.value; }, onkeydown: (e) => { if (e.key === 'Enter') save(); } })),
     h('label', { class: 'field' }, h('span', {}, 'Where or when'), h('select', { onchange: (e) => { where = e.target.value; } }, opts.map(([v, l]) => h('option', { value: v, selected: v === where }, l)))),
-    h('div', { class: 'acts' }, h('button', { class: 'btn pri', onclick: save }, 'Add')));
+    h('div', { class: 'acts' }, h('button', { class: 'btn pri', onclick: save }, task ? 'Save' : 'Add')));
   const scrim = h('div', { class: 'scrim', onclick: (e) => { if (e.target === scrim) closeLayer(); } }, sheet); openLayer(scrim);
 }
 function taskRow(t, showWho) {
   return checkRow({ text: t.text, note: [showWho ? t.who : '', whereLabel(t)].filter(Boolean).join(' · '), done: t.done,
     onToggle: () => { const v = !t.done; emit('taskDone', t.id, { done: v }); t.done = v; return v; },
+    onEdit: () => taskForm('', t),
     onRemove: () => { emit('taskDel', t.id); render(); } });
 }
 // Shown inside a day: everyone's items for that day or its area.
