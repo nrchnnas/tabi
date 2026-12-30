@@ -6,8 +6,15 @@
     if (!/[#&]k=/.test(location.hash) && !localStorage.getItem('tabi:k')) return; // no family link yet
     const n = ((+localStorage.getItem('tabi:splashN') || 0) + 1) % 3;
     localStorage.setItem('tabi:splashN', String(n));
-    const CSS = `#splash{position:fixed;inset:0;z-index:999;background:#f3ede2;transition:opacity .4s ease;cursor:pointer}
-#splash.out{opacity:0;pointer-events:none}
+    const CSS = `#splash{position:fixed;inset:0;z-index:999;background:#f3ede2;transition:opacity .9s ease,transform 1.1s cubic-bezier(.3,0,.2,1),filter .9s ease;cursor:pointer;-webkit-tap-highlight-color:transparent}
+#splash.out{opacity:0;transform:scale(1.08);filter:blur(10px);pointer-events:none}
+#splash .cap{position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom,0px) + 5.5vh);text-align:center;font:300 11px/1 system-ui,sans-serif;letter-spacing:.42em;text-indent:.42em;text-transform:uppercase;color:#6b6a72;opacity:0;animation:sp-cap 1.2s ease 2.7s forwards, sp-breathe 3.2s ease-in-out 3.9s infinite}
+#splash .cap.light{color:#f3ede2}
+@keyframes sp-cap{to{opacity:.85}}
+@keyframes sp-breathe{0%,100%{opacity:.85}50%{opacity:.35}}
+html.sp-wait #app,html.sp-wait #tabs{opacity:0}
+html.sp-go #app,html.sp-go #tabs{animation:sp-in .9s ease .15s both}
+@keyframes sp-in{from{opacity:0}to{opacity:1}}
 #splash svg{width:100%;height:100%;display:block}
 /* shared pieces */
 #splash .title{font-family:"Shippori Mincho",serif;fill:var(--ink)}
@@ -27,6 +34,7 @@
 #splash .snow circle{fill:#fff;animation:sp-fall linear infinite}
 #splash .wipe{transform-origin:left center;transform:scaleX(0);animation:sp-wipe var(--d,1s) cubic-bezier(.4,.1,.2,1) var(--t,0s) forwards}
 @media (prefers-reduced-motion:reduce){#splash *{animation-duration:.01s!important;animation-delay:0s!important}}
+@media (prefers-reduced-motion:reduce){#splash .cap{animation:none!important;opacity:.85}#splash,html.sp-go #app,html.sp-go #tabs{transition:opacity .3s ease!important;animation-duration:.3s!important;animation-delay:0s!important}#splash.out{transform:none;filter:none}}
 `;
 const defs = `<defs>
     <filter id="rough" x="-5%" y="-5%" width="110%" height="110%">
@@ -124,10 +132,17 @@ const SCENES = [
     const el = document.createElement('div'); el.id = 'splash'; el.setAttribute('aria-hidden', 'true');
     const tall = innerHeight >= innerWidth;
     el.innerHTML = `<style>${CSS}</style><svg viewBox="0 0 390 844" preserveAspectRatio="xMidYMid ${tall ? 'slice' : 'meet'}" xmlns="http://www.w3.org/2000/svg">${SCENES[n]()}</svg>`;
-    const close = () => { if (el.classList.contains('out')) return; el.classList.add('out'); setTimeout(() => el.remove(), 450); };
+    const R = document.documentElement;
+    el.insertAdjacentHTML('beforeend', `<div class="cap${n === 0 ? ' light' : ''}">Tap to begin</div>`);
+    R.classList.add('sp-wait');
+    const close = () => {
+      if (el.classList.contains('out')) return;
+      el.classList.add('out'); R.classList.remove('sp-wait'); R.classList.add('sp-go');
+      removeEventListener('keydown', close);
+      setTimeout(() => { el.remove(); R.classList.remove('sp-go'); }, 1200);
+    };
     el.addEventListener('click', close);
-    (document.body || document.documentElement).appendChild(el);
-    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    setTimeout(close, still ? 1300 : 2500);
-  } catch (e) { document.getElementById('splash')?.remove(); }
+    addEventListener('keydown', close);
+    (document.body || R).appendChild(el);
+  } catch (e) { document.getElementById('splash')?.remove(); document.documentElement.classList.remove('sp-wait'); }
 })();
