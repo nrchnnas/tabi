@@ -1,6 +1,6 @@
 // Keeps the last loaded copy on the phone so the site still opens in tunnels and mountains.
-const CACHE = 'tabi-v1'; // sw 2
-const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'icon.svg', 'icon-192.png', 'manifest.webmanifest', 'd/data.bin', 'version.json'];
+const CACHE = 'tabi-v1'; // sw 3
+const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'splash.js', 'icon.svg', 'icon-192.png', 'manifest.webmanifest', 'd/data.bin', 'version.json'];
 self.addEventListener('install', (e) => {
   self.skipWaiting();
   // Save the app itself straight away so it opens with no signal.
