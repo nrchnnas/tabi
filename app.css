@@ -547,3 +547,17 @@ b.late{color:var(--red)}
 .bk-more[open] summary::after{content:" −"}
 .line .t{white-space:nowrap}
 @media (min-width:1180px){.days button.today b::after{display:none}.days button.today:not([aria-current=true]){box-shadow:inset 0 0 0 1.5px var(--indigo)}}
+
+.more-info{margin-top:6px}
+.more-info summary{cursor:pointer;font-size:15px;font-weight:600;color:var(--indigo);padding:6px 0;list-style:none}
+.more-info summary::after{content:" +"} .more-info[open] summary::after{content:" −"}
+.more-info ul{display:grid;gap:8px;margin:2px 0 6px;padding:0;list-style:none}
+.more-info li{font-size:15px;line-height:1.45;color:var(--ink2);padding-left:12px;border-left:2px solid var(--line)}
+.row-links{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 6px}
+.row-links .btn{flex:0 1 auto;min-height:42px}
+@media (prefers-color-scheme:dark){.more-info summary{color:var(--on-indigo2)}}
+
+.check > .more-info,.check > .row-links{grid-column:1 / -1;margin-left:10px;margin-right:4px}
+.check > .more-info summary{display:block;padding:6px 0;font-family:var(--body);font-size:15px}
+.check > .more-info summary svg{display:none}
+.check > .more-info summary::after{border:0;transform:none;width:auto;height:auto;position:static;margin:0}

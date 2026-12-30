@@ -772,7 +772,7 @@ function renderBookings() {
 }
 
 // ---------- More ----------
-function checkRow({ text, note, tel, done, onToggle, onRemove, onEdit }) {
+function checkRow({ text, note, tel, lines, links, tels, done, onToggle, onRemove, onEdit }) {
   const row = h('div', { class: 'check' + (done ? ' done' : '') });
   const box = h('button', { class: 'box', role: 'checkbox', 'aria-checked': String(!!done), 'aria-label': text,
     onclick: () => { const v = onToggle(); row.classList.toggle('done', v); box.setAttribute('aria-checked', String(v)); } }, h('i', {}));
@@ -780,6 +780,11 @@ function checkRow({ text, note, tel, done, onToggle, onRemove, onEdit }) {
     tel ? h('small', {}, h('a', { href: 'tel:' + tel.replace(/[^+\d]/g, '') }, 'Call ' + tel)) : null),
     h('span', { class: 'rowacts' }, onEdit ? h('button', { class: 'x', 'aria-label': 'Change ' + text, onclick: onEdit }, svg('edit')) : null,
       onRemove ? armed(h('button', { class: 'x', 'aria-label': 'Remove ' + text }, svg('x')), 'Sure?', onRemove) : null));
+  row.append(...[
+    lines?.length ? h('details', { class: 'more-info' }, h('summary', {}, 'Branches and how to book'), h('ul', {}, lines.map(l => h('li', {}, l)))) : null,
+    (links?.length || tels?.length) ? h('div', { class: 'row-links' },
+      (links || []).filter(l => /^https:\/\//.test(l.url)).map(l => ext(l.url, 'btn sm', svg('link'), l.label)),
+      (tels || []).map(t => h('a', { class: 'btn ghost sm', href: 'tel:' + t.tel.replace(/[^+\d]/g, '') }, svg('phone'), t.label))) : null].flat().filter(Boolean));
   return row;
 }
 function textSheet(title, value, onSave) {
