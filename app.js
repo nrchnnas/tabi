@@ -242,7 +242,7 @@ function placeSheet(name, stop) {
   const p = place(name) || {};
   const info = D.placeinfo?.[name];
   const related = D.ideas.filter(i => p.area && (i.area === p.area || i.subArea === p.area || (i.area || '').includes(p.area))).slice(0, 6);
-  const sheet = h('div', { class: 'sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': name },
+  const sheet = h('div', { class: 'sheet drawer', role: 'dialog', 'aria-modal': 'true', 'aria-label': name },
     h('div', { class: 'grab' }),
     h('div', { class: 'top' },
       h('div', {}, h('h2', {}, name), p.jp && p.jp !== name ? h('div', { class: 'jp', lang: 'ja' }, p.jp) : null,
@@ -413,7 +413,7 @@ function renderToday() {
       h('div', { class: 'date' }, `${fmtDate(day.date)} · ${day.label}`),
       h('h1', {}, day.title),
       wx ? h('div', { class: 'sub' }, svg('sun'), `${wx.place} ${wx.high} / ${wx.low} · ${wx.summary.toLowerCase()}`) : null),
-    h('div', { class: 'wrap' },
+    h('div', { class: 'wrap cols' }, h('div', { class: 'main' },
       cur && next ? h('button', { class: 'nowbar', onclick: () => placeSheet(cur.place, cur) },
         h('span', { class: 'lab' }, 'Now'), h('span', { class: 'what' }, cur.plan.replace(/^Optional:\s*/, ''), hoursEl(cur.place, day.date, np))) : null,
       hero ? h('section', { class: 'next' },
@@ -428,7 +428,8 @@ function renderToday() {
           ext(dirUrl(hero.place), 'btn', svg('dir'), 'Directions'),
           h('button', { class: 'btn', onclick: () => showDriver(hero.place) }, svg('van'), 'Show driver'))) : null,
       h('div', { class: 'sec' }, "Today's plan", h('small', {}, 'Times are a guide. Tap a stop for details')),
-      timeline(day, np),
+      timeline(day, np)),
+     h('aside', { class: 'side' },
       dayTasks(day),
       dayFacts(day).flat().length ? [h('div', { class: 'sec' }, 'Good to know'), h('div', { class: 'facts' }, dayFacts(day))] : null,
       ht ? [h('div', { class: 'sec' }, 'Tonight'), hotelCard(ht, false)] : null,
@@ -436,7 +437,7 @@ function renderToday() {
         h('button', { class: 'card', style: 'display:block;width:100%;text-align:left', onclick: () => { dayId = tomorrow.id; go('days'); } },
           h('div', { class: 'small muted' }, `${fmtDate(tomorrow.date)} · ${tomorrow.label}`),
           h('b', { style: 'font:700 19px/1.3 var(--display)' }, tomorrow.title),
-          h('div', { class: 'small muted', style: 'margin-top:2px' }, `First: ${tomorrow.stops[0].time} ${tomorrow.stops[0].plan}`))] : null),
+          h('div', { class: 'small muted', style: 'margin-top:2px' }, `First: ${tomorrow.stops[0].time} ${tomorrow.stops[0].plan}`))] : null)),
   ];
 }
 
@@ -451,7 +452,8 @@ function renderDays() {
       onclick: () => { dayId = d.id; render(); scrollTo(0, 0); } },
       h('span', {}, dt.toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'UTC' })),
       h('b', { class: 'num' }, dt.getUTCDate()),
-      h('span', {}, d.label.replace('Night before', 'Eve').replace('Day ', 'D')));
+      h('span', {}, d.label.replace('Night before', 'Eve').replace('Day ', 'D')),
+      h('em', {}, d.title));
   }));
   queueMicrotask(() => strip.querySelector('[aria-current]')?.scrollIntoView({ inline: 'center', block: 'nearest' }));
   const ht = hotelFor(day.date);
@@ -459,13 +461,15 @@ function renderDays() {
   return [strip, h('div', { class: 'wrap' },
     h('div', { class: 'dayhead' }, h('div', { class: 'date' }, `${fmtDate(day.date)} · ${day.label}`), h('h1', {}, day.title),
       h('div', { class: 'facts' }, dayFacts(day))),
+   h('div', { class: 'cols' }, h('div', { class: 'main' },
     h('div', { class: 'sec' }, 'The plan', h('small', {}, 'Tap a stop for details')),
     timeline(day, np),
-    h('div', { class: 'acts' }, h('button', { class: 'btn ghost', onclick: () => askWho(() => stopForm(day)) }, svg('plus'), 'Add a stop to this day')),
+    h('div', { class: 'acts' }, h('button', { class: 'btn ghost', onclick: () => askWho(() => stopForm(day)) }, svg('plus'), 'Add a stop to this day'))),
+    h('aside', { class: 'side' },
     dayTasks(day),
     ht ? [h('div', { class: 'sec' }, 'Where you sleep'), hotelCard(ht, false)] : null,
     backs.length ? [h('div', { class: 'sec' }, 'If plans change'), backs.map(b => h('details', { class: 'fold' },
-      h('summary', {}, b.title), h('div', { class: 'in' }, timeline({ date: '', stops: b.stops }, null))))] : null)];
+      h('summary', {}, b.title), h('div', { class: 'in' }, timeline({ date: '', stops: b.stops }, null))))] : null)))];
 }
 
 // ---------- Ideas ----------
@@ -473,7 +477,7 @@ let iq = '', iarea = 'All', itype = 'All';
 function renderIdeas() {
   const ORDER = ['Kanazawa', 'Nagano and Togakushi', 'Hakuba', 'Matsumoto', 'Lake Yamanaka and Fuji', 'Hakone', 'Tokyo'];
   const areas = ['All', ...[...new Set(D.ideas.map(i => i.area).filter(Boolean))].sort((x, y) => (ORDER.indexOf(x) + 99) % 99 - (ORDER.indexOf(y) + 99) % 99)];
-  const list = h('div', {});
+  const list = h('div', { class: 'grid' });
   const draw = () => {
     const q = iq.trim().toLowerCase();
     const hits = D.ideas.filter(i => (iarea === 'All' || i.area === iarea) && (itype === 'All' || (SH.idea[i.name]?.[who()] || '') === itype) &&
@@ -493,15 +497,16 @@ function renderIdeas() {
   wishIn.addEventListener('keydown', e => { if (e.key === 'Enter') addWish(); });
   drawWishes();
   const out = [h('div', { class: 'ptitle' }, h('h1', {}, 'Ideas'), h('p', {}, 'Everything we have talked about, to pick from.')),
-    h('div', { class: 'wrap' },
+    h('div', { class: 'wrap cols' }, h('div', { class: 'main' },
       h('div', { class: 'filters' },
         h('input', { class: 'search', type: 'search', placeholder: 'Search: jazz, thrift, cafe…', 'aria-label': 'Search ideas', value: iq, oninput: (e) => { iq = e.target.value; draw(); } }),
         chipRow(areas.map(a => [a, a]), () => iarea, v => iarea = v),
         chipRow([['All', 'Everything'], ['want', 'Want'], ['maybe', 'Maybe'], ['skip', 'Skip']], () => itype, v => itype = v)),
-      h('div', { class: 'sec' }, 'Places and activities', count), list,
+      h('div', { class: 'sec' }, 'Places and activities', count), list),
+     h('aside', { class: 'side' },
       h('div', { class: 'sec' }, 'Your own wishes'),
       h('div', { class: 'card' }, wishList, h('div', { class: 'addrow' }, wishIn, h('button', { class: 'btn ind sm', onclick: addWish }, svg('plus'), 'Add')),
-        h('p', { class: 'note-local' }, syncNote())))];
+        h('p', { class: 'note-local' }, syncNote()))))];
   draw();
   return out;
 }
@@ -529,7 +534,7 @@ function renderBookings() {
   const fl = D.flights;
   const flightFiles = D.files.filter(f => f.kind === 'flight'), vanFiles = D.files.filter(f => f.kind === 'van');
   return [h('div', { class: 'ptitle' }, h('h1', {}, 'Bookings'), h('p', {}, 'Flights, the van, hotels and every confirmation.')),
-    h('div', { class: 'wrap' },
+    h('div', { class: 'wrap cols' }, h('div', { class: 'main' },
       h('div', { class: 'sec' }, 'Flights'),
       h('section', { class: 'card' },
         h('dl', { class: 'kv', style: 'margin-top:0' }, h('dt', {}, 'Booking ref'), h('dd', {}, copyBtn(fl.ref))),
@@ -545,9 +550,10 @@ function renderBookings() {
       h('section', { class: 'card' }, h('dl', { class: 'kv', style: 'margin-top:0' }, D.van.items.map(it => [h('dt', {}, it.k), h('dd', {}, it.v)])),
         h('div', { style: 'margin-top:12px' }, vanFiles.map(fileBtn))),
       h('div', { class: 'sec' }, 'Hotels'),
-      D.hotels.map(x => hotelCard(x, true)),
+      h('div', { class: 'grid' }, D.hotels.map(x => hotelCard(x, true)))),
+     h('aside', { class: 'side' },
       h('div', { class: 'sec' }, 'All files'),
-      h('section', { class: 'card' }, D.files.length ? D.files.map(fileBtn) : h('p', { class: 'muted' }, 'No files yet.')))];
+      h('section', { class: 'card' }, D.files.length ? D.files.map(fileBtn) : h('p', { class: 'muted' }, 'No files yet.'))))];
 }
 
 // ---------- More ----------
@@ -584,21 +590,25 @@ function renderMore() {
   const todoRow = (t) => checkRow({ text: t.task, note: `${t.dueLabel || ''}${t.why ? ' · ' + t.why : ''}`,
     done: SH.todo[t.task] ?? /done/i.test(t.status), onToggle: () => { const v = !(SH.todo[t.task] ?? /done/i.test(t.status)); emit('todo', t.task, { done: v }); return v; } });
   return [h('div', { class: 'ptitle' }, h('h1', {}, 'More'), h('p', {}, 'Lists, documents and things to know.')),
-    h('div', { class: 'wrap' },
-      isMe() ? [h('div', { class: 'sec' }, 'My list', h('small', {}, 'Only on your phone')),
-        myList('book', 'Bookings to make', 'A booking to make'), myList('do', 'Want to do', 'Something to do'), myList('buy', 'Want to buy', 'Something to buy')] : null,
+    h('div', { class: 'wrap masonry' },
+      isMe() ? h('section', { class: 'grp' }, [h('div', { class: 'sec' }, 'My list', h('small', {}, 'Only on this device')),
+        myList('book', 'Bookings to make', 'A booking to make'), myList('do', 'Want to do', 'Something to do'), myList('buy', 'Want to buy', 'Something to buy')]) : null,
+      h('section', { class: 'grp' },
       h('div', { class: 'sec' }, "Everyone's lists", h('small', {}, 'Things to do, see, eat or buy')),
       people().map(n => { const mine = SH.tasks.filter(t => t.who === n); const left = mine.filter(t => !t.done).length;
         return h('details', { class: 'fold', open: n === who() }, h('summary', {}, h('span', {}, n, h('span', { class: 'muted', style: 'font-weight:400' }, mine.length ? `  ${left} to go` : '  nothing yet'))),
           h('div', { class: 'in' }, mine.map(t => taskRow(t, false)),
             n === who() ? h('div', { class: 'acts' }, h('button', { class: 'btn ind', onclick: () => taskForm('') }, svg('plus'), 'Add to my list')) : null)); }),
-      who() ? null : h('div', { class: 'acts' }, h('button', { class: 'btn ind', onclick: () => askWho(() => { render(); taskForm(''); }) }, svg('plus'), 'Add to my list')),
+      who() ? null : h('div', { class: 'acts' }, h('button', { class: 'btn ind', onclick: () => askWho(() => { render(); taskForm(''); }) }, svg('plus'), 'Add to my list'))),
+      h('section', { class: 'grp' },
       h('div', { class: 'sec' }, 'Trip prep', h('small', {}, `${open.length} open`)),
       h('section', { class: 'card', style: 'padding:6px 10px' }, open.map(todoRow)),
-      h('details', { class: 'fold' }, h('summary', {}, 'Finished tasks'), h('div', { class: 'in' }, D.todos.filter(t => !open.includes(t)).map(todoRow))),
+      h('details', { class: 'fold' }, h('summary', {}, 'Finished tasks'), h('div', { class: 'in' }, D.todos.filter(t => !open.includes(t)).map(todoRow)))),
+      h('section', { class: 'grp' },
       h('div', { class: 'sec' }, 'Documents'),
       D.documents.travellers.map(tr => h('details', { class: 'fold' }, h('summary', {}, tr.name),
-        h('div', { class: 'in' }, h('dl', { class: 'kv' }, tr.items.map(it => [h('dt', {}, it.k), h('dd', {}, it.v)]))))),
+        h('div', { class: 'in' }, h('dl', { class: 'kv' }, tr.items.map(it => [h('dt', {}, it.k), h('dd', {}, it.v)])))))),
+      h('section', { class: 'grp' },
       h('div', { class: 'sec' }, 'Know before you go'),
       h('details', { class: 'fold' }, h('summary', {}, 'Tax refund, step by step'), h('div', { class: 'in' },
         D.taxRefund.map(s => h('div', { style: 'padding:8px 0' }, h('div', { class: 'small muted' }, s.when || ''), h('b', {}, s.what || ''), h('p', { class: 'small muted' }, s.details || ''))))),
@@ -607,12 +617,14 @@ function renderMore() {
         D.drivesNote ? h('p', { class: 'small muted' }, D.drivesNote) : null)),
       h('details', { class: 'fold' }, h('summary', {}, 'Weather forecast'), h('div', { class: 'in' },
         D.weatherNote ? h('p', { class: 'small muted' }, D.weatherNote) : null,
-        D.weather.map(w => h('div', { style: 'padding:8px 0' }, h('div', { class: 'small muted' }, w.dateLabel || fmtDate(w.date)), h('b', {}, `${w.place}: ${w.summary}, ${w.high} / ${w.low}`), w.watch ? h('p', { class: 'small muted' }, w.watch) : null)))),
+        D.weather.map(w => h('div', { style: 'padding:8px 0' }, h('div', { class: 'small muted' }, w.dateLabel || fmtDate(w.date)), h('b', {}, `${w.place}: ${w.summary}, ${w.high} / ${w.low}`), w.watch ? h('p', { class: 'small muted' }, w.watch) : null))))),
+      h('section', { class: 'grp' },
       h('div', { class: 'sec' }, 'Emergency numbers in Japan'),
-      h('section', { class: 'card' }, D.emergency.map(e => h('a', { class: 'filebtn', href: 'tel:' + e.v.replace(/[^#+\d]/g, ''), style: 'text-decoration:none' }, svg('phone'), h('span', {}, e.k, h('small', { class: 'num' }, e.v))))),
+      h('section', { class: 'card' }, D.emergency.map(e => h('a', { class: 'filebtn', href: 'tel:' + e.v.replace(/[^#+\d]/g, ''), style: 'text-decoration:none' }, svg('phone'), h('span', {}, e.k, h('small', { class: 'num' }, e.v)))))),
+      h('section', { class: 'grp' },
       h('div', { class: 'sec' }, 'This phone belongs to'), whoRow,
       h('p', { class: 'note-local' }, syncNote()),
-      h('p', { class: 'note-local' }, `Trip details last refreshed ${new Date(D.built).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}. `))];
+      h('p', { class: 'note-local' }, `Trip details last refreshed ${new Date(D.built).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}. `)))];
 }
 
 function taskForm(preset) {
@@ -654,10 +666,11 @@ const TABS = [['today', 'Today', 'today'], ['days', 'Days', 'days'], ['ideas', '
 const VIEWS = { today: renderToday, days: renderDays, ideas: renderIdeas, bookings: renderBookings, more: renderMore };
 function go(v) { view = v; store.set('tabi:view', v); render(); scrollTo(0, 0); }
 function render() {
-  app.className = '';
+  app.className = 'v-' + (VIEWS[view] ? view : 'today');
   app.replaceChildren(...[VIEWS[view] ? VIEWS[view]() : renderToday()].flat(9).filter(Boolean));
   tabsEl.hidden = false;
-  tabsEl.replaceChildren(...TABS.map(([id, label, ic]) => h('button', { 'aria-current': view === id ? 'page' : null, onclick: () => go(id) }, svg(ic), label)));
+  tabsEl.replaceChildren(h('div', { class: 'brand' }, h('b', {}, 'Tabi'), h('span', {}, D.meta.title), h('span', {}, D.meta.range)), ...TABS.map(([id, label, ic]) => h('button', { 'aria-current': view === id ? 'page' : null, onclick: () => go(id) }, svg(ic), label)),
+    h('div', { class: 'foot' }, who() ? 'Signed in as ' + who() : '', h('span', {}, syncNote())));
 }
 function lockScreen(msg) {
   app.className = 'boot';
