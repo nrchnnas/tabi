@@ -1,6 +1,6 @@
 // Tabi: family trip companion. All trip content arrives encrypted and is unlocked by the key in the link.
 const $ = (s, r = document) => r.querySelector(s);
-const VERSION = 22;
+const VERSION = 23;
 const app = $('#app'), tabsEl = $('#tabs'), sheetRoot = $('#sheet-root');
 
 // ---------- tiny DOM helper ----------
@@ -926,7 +926,7 @@ function go(v) { view = v; store.set('tabi:view', v); render(); scrollTo(0, 0); 
   let sx = 0, sy = 0, st = 0, ok = false;
   app.addEventListener('touchstart', (e) => {
     const t = e.touches[0];
-    ok = view === 'days' && e.touches.length === 1 && !sheetRoot.children.length && !arrange &&
+    ok = (view === 'days' || view === 'today') && e.touches.length === 1 && !sheetRoot.children.length && !arrange &&
       t.clientX > 28 && t.clientX < innerWidth - 28 && // leave the screen edges to the phone's own back gesture
       !e.target.closest('.days, .chips, .jump, input, textarea, select');
     sx = t.clientX; sy = t.clientY; st = Date.now();
@@ -935,9 +935,13 @@ function go(v) { view = v; store.set('tabi:view', v); render(); scrollTo(0, 0); 
     if (!ok) return; ok = false;
     const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
     if (Math.abs(dx) < 64 || Math.abs(dx) < 2.2 * Math.abs(dy) || Date.now() - st > 700) return;
-    const i = D.days.findIndex(d => d.id === dayId), j = i + (dx < 0 ? 1 : -1);
-    if (i < 0 || j < 0 || j >= D.days.length) { toast(dx < 0 ? 'This is the last day' : 'This is the first day'); return; }
-    dayId = D.days[j].id; render(); scrollTo(0, 0);
+    // From Today the swipe counts from the day Today shows and opens that neighbour in Days.
+    const td = view === 'today' ? todayDay() : null;
+    if (view === 'today' && !td && dx > 0) return;
+    const i = view === 'today' ? (td ? D.days.indexOf(td) : -1) : D.days.findIndex(d => d.id === dayId), j = i + (dx < 0 ? 1 : -1);
+    if ((view === 'days' && i < 0) || j < 0 || j >= D.days.length) { toast(dx < 0 ? 'This is the last day' : 'This is the first day'); return; }
+    dayId = D.days[j].id; if (view === 'today') { view = 'days'; store.set('tabi:view', 'days'); }
+    render(); scrollTo(0, 0);
     const w = app.querySelector('.wrap'); if (w) { w.classList.add(dx < 0 ? 'in-right' : 'in-left'); }
   }, { passive: true });
   app.addEventListener('touchcancel', () => { ok = false; }, { passive: true });

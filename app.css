@@ -579,5 +579,5 @@ b.late{color:var(--red)}
 #app.v-days{overscroll-behavior-x:contain}
 
 /* sideways swipes on a day belong to the app, up and down to the page */
-#app.v-days{touch-action:pan-y}
+#app.v-days,#app.v-today{touch-action:pan-y}
 #app.v-days .days,#app.v-days .chips{touch-action:pan-x}
