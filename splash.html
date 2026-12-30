@@ -30,6 +30,8 @@ svg.scene.on{display:block}
 @keyframes fall{from{transform:translateY(-60px)}to{transform:translateY(900px)}}
 @keyframes drop{0%{transform:none;opacity:1}100%{transform:translateY(300px) scale(.8);opacity:0}}
 @keyframes settle{from{opacity:0;transform:translateY(-14px)}to{opacity:1;transform:none}}
+@keyframes mist{from{opacity:.92}to{opacity:0}}
+@keyframes drift{from{transform:translateX(-18px)}to{transform:translateX(18px)}}
 @keyframes sway{0%,100%{transform:rotate(0)}50%{transform:rotate(.6deg)}}
 .stroke{fill:none;stroke:var(--ink);stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:var(--len);stroke-dashoffset:var(--len);animation:draw var(--d,1s) cubic-bezier(.5,.1,.2,1) var(--t,0s) forwards}
 .snow circle{fill:#fff;animation:fall linear infinite}
@@ -80,44 +82,48 @@ const title = (y, t, sub) => `<g class="fade" style="animation-delay:${t}s"><tex
 const paper = `<rect width="390" height="844" fill="#f3ede2"/><rect width="390" height="844" filter="url(#grain)"/>`;
 
 const SCENES = [
-  // 1. Ink mountains: washes painted left to right, snow, the red sun rising behind
+  // 1. Ink mountains: already there in mist; the mist thins and the red sun rises slowly behind them
   () => `${defs}${paper}
-    <circle cx="262" cy="330" r="46" fill="#c8432b" filter="url(#rough2)" style="animation:rise 1.5s cubic-bezier(.2,.7,.2,1) .9s both"/>
-    <g class="wipe" style="--d:.9s;--t:.05s"><path d="M-20 520 L40 430 L92 468 L150 380 L205 446 L262 356 L318 430 L360 398 L420 470 L420 700 L-20 700Z" fill="url(#far)" filter="url(#wash)"/></g>
-    <g class="wipe" style="--d:.9s;--t:.45s"><path d="M-20 600 L30 540 L78 566 L138 462 L176 520 L214 488 L270 560 L330 500 L420 580 L420 760 L-20 760Z" fill="url(#mid)" filter="url(#wash)"/>
-      <path d="M138 462 L120 500 L134 494 L142 512 L152 496 L166 508Z" fill="#f3ede2" opacity=".85" filter="url(#rough2)"/></g>
-    <g class="wipe" style="--d:1s;--t:.85s"><path d="M-20 700 L50 610 L96 650 L150 596 L210 668 L262 628 L330 690 L420 640 L420 860 L-20 860Z" fill="url(#near)" filter="url(#rough)"/></g>
-    <g class="fade" style="animation-delay:1.5s">
-      <path class="stroke" style="--len:120;--d:.5s;--t:1.5s" d="M62 640 L62 596 M62 606 L48 622 M62 612 L76 626 M62 596 L52 608 M62 596 L72 608" stroke-width="3" filter="url(#rough2)"/>
-      <path class="stroke" style="--len:90;--d:.5s;--t:1.7s" d="M92 660 L92 628 M92 636 L82 648 M92 640 L102 650" stroke-width="2.5" filter="url(#rough2)"/></g>
-    ${snow(46, 21)}
-    ${title(190, 1.9, 'JAPAN · WINTER 2027')}
-    ${seal(178, 236, 2.3)}`,
+    <circle cx="262" cy="330" r="46" fill="#c8432b" filter="url(#rough2)" style="animation:rise 2.6s cubic-bezier(.25,.6,.2,1) .2s both"/>
+    <path d="M-20 520 L40 430 L92 468 L150 380 L205 446 L262 356 L318 430 L360 398 L420 470 L420 700 L-20 700Z" fill="url(#far)" filter="url(#wash)"/>
+    <path d="M-20 600 L30 540 L78 566 L138 462 L176 520 L214 488 L270 560 L330 500 L420 580 L420 760 L-20 760Z" fill="url(#mid)" filter="url(#wash)"/>
+    <path d="M138 462 L120 500 L134 494 L142 512 L152 496 L166 508Z" fill="#f3ede2" opacity=".85" filter="url(#rough2)"/>
+    <path d="M-20 700 L50 610 L96 650 L150 596 L210 668 L262 628 L330 690 L420 640 L420 860 L-20 860Z" fill="url(#near)" filter="url(#rough)"/>
+    <g fill="none" stroke="#131926" stroke-linecap="round" filter="url(#rough2)">
+      <path d="M62 640 L62 596 M62 606 L48 622 M62 612 L76 626 M62 596 L52 608 M62 596 L72 608" stroke-width="3"/>
+      <path d="M92 660 L92 628 M92 636 L82 648 M92 640 L102 650" stroke-width="2.5"/></g>
+    <rect x="-20" y="300" width="430" height="560" fill="#f3ede2" style="animation:mist 2.8s ease-out both"/>
+    <g style="animation:drift 9s ease-in-out infinite alternate;filter:blur(9px)"><ellipse cx="120" cy="560" rx="220" ry="26" fill="#f3ede2" opacity=".55" filter="url(#wash)"/><ellipse cx="300" cy="640" rx="200" ry="22" fill="#f3ede2" opacity=".4" filter="url(#wash)"/></g>
+    ${snow(40, 21)}
+    ${title(190, 1.6, 'JAPAN · WINTER 2027')}
+    ${seal(178, 236, 2.1)}`,
 
-  // 2. Bare branch: one stroke grows into a winter branch, snow settles, a clump drops
+  // 2. Bare branch: already there with its snow; snow falls behind at two depths, a small clump slips off
   () => `${defs}${paper}
-    <g filter="url(#rough2)" style="transform-origin:0 420px;animation:sway 5s ease-in-out 2.4s infinite">
-      <path class="stroke" style="--len:520;--d:1.1s;--t:.1s" d="M-10 470 C60 452 96 420 150 400 C210 378 246 392 300 352 C330 330 356 318 400 300" stroke-width="13"/>
-      <path class="stroke" style="--len:520;--d:1.1s;--t:.1s;stroke:#f3ede2;opacity:.18" d="M-10 468 C60 450 96 418 150 398 C210 376 246 390 300 350 C330 328 356 316 400 298" stroke-width="3"/>
-      <path class="stroke" style="--len:210;--d:.55s;--t:.75s" d="M150 400 C170 350 176 310 214 268 C226 254 232 238 236 218" stroke-width="7"/>
-      <path class="stroke" style="--len:120;--d:.4s;--t:1.1s" d="M196 290 C176 268 166 250 162 222" stroke-width="4"/>
-      <path class="stroke" style="--len:90;--d:.35s;--t:1.25s" d="M224 250 C246 238 262 232 282 214" stroke-width="3"/>
-      <path class="stroke" style="--len:170;--d:.5s;--t:.95s" d="M246 388 C262 420 280 446 312 470 C322 478 330 490 336 506" stroke-width="6"/>
-      <path class="stroke" style="--len:80;--d:.3s;--t:1.3s" d="M290 452 C304 446 316 446 334 438" stroke-width="3"/>
-      <path class="stroke" style="--len:80;--d:.3s;--t:1.2s" d="M300 352 C306 326 318 306 338 290" stroke-width="4"/>
-      <path class="stroke" style="--len:60;--d:.3s;--t:1.35s" d="M92 432 C84 410 84 396 90 376" stroke-width="4"/>
+    <g opacity=".7" style="filter:blur(1.2px)">${snow(40, 8)}</g>
+    <g filter="url(#rough2)" style="transform-origin:0 420px;animation:sway 6s ease-in-out infinite">
+      <path fill="none" stroke="#131926" stroke-linecap="round" d="M-10 470 C60 452 96 420 150 400 C210 378 246 392 300 352 C330 330 356 318 400 300" stroke-width="13"/>
+      <path fill="none" stroke="#f3ede2" stroke-linecap="round" opacity=".18" d="M-10 468 C60 450 96 418 150 398 C210 376 246 390 300 350 C330 328 356 316 400 298" stroke-width="3"/>
+      <path fill="none" stroke="#131926" stroke-linecap="round" d="M150 400 C170 350 176 310 214 268 C226 254 232 238 236 218" stroke-width="7"/>
+      <path fill="none" stroke="#131926" stroke-linecap="round" d="M196 290 C176 268 166 250 162 222" stroke-width="4"/>
+      <path fill="none" stroke="#131926" stroke-linecap="round" d="M224 250 C246 238 262 232 282 214" stroke-width="3"/>
+      <path fill="none" stroke="#131926" stroke-linecap="round" d="M246 388 C262 420 280 446 312 470 C322 478 330 490 336 506" stroke-width="6"/>
+      <path fill="none" stroke="#131926" stroke-linecap="round" d="M290 452 C304 446 316 446 334 438" stroke-width="3"/>
+      <path fill="none" stroke="#131926" stroke-linecap="round" d="M300 352 C306 326 318 306 338 290" stroke-width="4"/>
+      <path fill="none" stroke="#131926" stroke-linecap="round" d="M92 432 C84 410 84 396 90 376" stroke-width="4"/>
     </g>
     <g fill="#fffefb" stroke="#c9cfdc" stroke-width="1.2" filter="url(#rough2)">
-      <path style="opacity:0;animation:settle .5s ease 1.5s forwards" d="M40 452 C60 432 100 420 140 396 C150 392 156 398 150 404 C110 424 70 446 44 458Z"/>
-      <path style="opacity:0;animation:settle .5s ease 1.65s forwards" d="M168 388 C200 370 240 372 280 356 C292 352 296 360 286 366 C250 384 204 388 172 396Z"/>
-      <path style="opacity:0;animation:settle .5s ease 1.75s forwards" d="M300 344 C326 326 350 314 384 300 C392 298 394 306 386 310 C356 324 330 338 306 352Z"/>
-      <path style="opacity:0;animation:settle .5s ease 1.85s forwards" d="M200 276 C208 262 220 248 232 222 C238 220 242 226 238 234 C230 252 218 270 208 284Z"/>
-      <ellipse cx="318" cy="466" rx="20" ry="9" style="opacity:0;animation:settle .45s ease 1.9s forwards, drop .9s cubic-bezier(.5,0,.9,.6) 2.7s forwards"/>
+      <path d="M40 452 C60 432 100 420 140 396 C150 392 156 398 150 404 C110 424 70 446 44 458Z"/>
+      <path d="M168 388 C200 370 240 372 280 356 C292 352 296 360 286 366 C250 384 204 388 172 396Z"/>
+      <path d="M300 344 C326 326 350 314 384 300 C392 298 394 306 386 310 C356 324 330 338 306 352Z"/>
+      <path d="M200 276 C208 262 220 248 232 222 C238 220 242 226 238 234 C230 252 218 270 208 284Z"/>
+      <ellipse cx="318" cy="466" rx="20" ry="9" style="animation:drop 1.1s cubic-bezier(.5,0,.9,.6) 1.9s forwards"/>
     </g>
-    <g class="fade" style="animation-delay:1.9s"><circle cx="162" cy="220" r="5" fill="#c8432b"/><circle cx="283" cy="212" r="4.5" fill="#c8432b"/><circle cx="337" cy="436" r="4.5" fill="#c8432b"/><circle cx="90" cy="374" r="4" fill="#c8432b"/></g>
-    ${snow(34, 8)}
-    ${title(640, 2.0, 'JAPAN · WINTER 2027')}
-    ${seal(178, 686, 2.4)}`,
+    <g><circle cx="162" cy="220" r="5" fill="#c8432b"/><circle cx="283" cy="212" r="4.5" fill="#c8432b"/><circle cx="337" cy="436" r="4.5" fill="#c8432b"/><circle cx="90" cy="374" r="4" fill="#c8432b"/></g>
+    
+    <g style="transform:scale(1.5);transform-origin:195px 0">${snow(14, 33)}</g>
+    ${title(640, 1.0, 'JAPAN · WINTER 2027')}
+    ${seal(178, 686, 1.5)}`,
 
   // 3. The journey: one unbroken line from snowy trees, over the pass, past Fuji, into Tokyo
   () => `${defs}${paper}
@@ -143,13 +149,17 @@ let cur = +(new URLSearchParams(location.search).get('n') || 0);
 function play(n) {
   cur = n;
   stage.innerHTML = `<svg class="scene on" viewBox="0 0 390 844" preserveAspectRatio="xMidYMid slice" xmlns="${NS}">${SCENES[n]()}</svg>`;
-  cap.textContent = `Idea ${n + 1} of 3 · ${NAMES[n]}`;
+  cap.textContent = `Idea ${n + 1} of 3 · ${NAMES[n]} · round 2`;
   document.querySelectorAll('.bar button[data-n]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.n === n)));
 }
 document.querySelectorAll('.bar button[data-n]').forEach(b => b.onclick = () => play(+b.dataset.n));
 document.getElementById('again').onclick = () => play(cur);
 stage.onclick = () => play(cur);
 play(cur);
+// keep an open preview fresh: reload when a newer version is published
+let seenV = null;
+const fresh = async () => { try { const t = await (await fetch('version.json?' + Date.now(), { cache: 'no-store' })).text(); if (seenV && t !== seenV) location.replace('splash.html?n=' + cur + '&r=' + Date.now()); seenV = t; } catch {} };
+fresh(); setInterval(fresh, 20000); document.addEventListener('visibilitychange', () => { if (!document.hidden) fresh(); });
 </script>
 </body>
 </html>
