@@ -32,6 +32,7 @@ svg.scene.on{display:block}
 @keyframes settle{from{opacity:0;transform:translateY(-14px)}to{opacity:1;transform:none}}
 @keyframes mist{from{opacity:.92}to{opacity:0}}
 @keyframes drift{from{transform:translateX(-18px)}to{transform:translateX(18px)}}
+@keyframes sunup{from{transform:translateY(84px)}to{transform:none}}
 @keyframes sway{0%,100%{transform:rotate(0)}50%{transform:rotate(.6deg)}}
 .stroke{fill:none;stroke:var(--ink);stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:var(--len);stroke-dashoffset:var(--len);animation:draw var(--d,1s) cubic-bezier(.5,.1,.2,1) var(--t,0s) forwards}
 .snow circle{fill:#fff;animation:fall linear infinite}
@@ -125,9 +126,11 @@ const SCENES = [
     ${title(640, 1.0, 'JAPAN · WINTER 2027')}
     ${seal(178, 686, 1.5)}`,
 
-  // 3. The journey: one unbroken line from snowy trees, over the pass, past Fuji, into Tokyo
+  // 3. The journey: one unbroken line from snowy trees, past Fuji, into Tokyo; the sun rises from behind Fuji
   () => `${defs}${paper}
-    <circle cx="222" cy="392" r="30" fill="#c8432b" filter="url(#rough2)" class="fade" style="animation-delay:1.5s"/>
+    <clipPath id="sky"><rect x="0" y="0" width="390" height="468"/></clipPath>
+    <g clip-path="url(#sky)"><circle cx="216" cy="368" r="30" fill="#c8432b" filter="url(#rough2)" style="animation:sunup 2s cubic-bezier(.25,.6,.2,1) 1.2s both"/></g>
+    <path d="M150 470 L158 462 L196 386 L206 392 L216 384 L226 392 L236 386 L280 462 L290 470Z" fill="#f3ede2"/>
     <path d="M150 470 L196 386 L206 392 L216 384 L226 392 L236 386 L286 470Z" fill="url(#far)" filter="url(#wash)" class="fade" style="animation-delay:1.3s"/>
     <g filter="url(#rough2)">
       <path class="stroke" style="--len:1500;--d:2.2s;--t:.1s" stroke-width="4.5"
@@ -149,7 +152,7 @@ let cur = +(new URLSearchParams(location.search).get('n') || 0);
 function play(n) {
   cur = n;
   stage.innerHTML = `<svg class="scene on" viewBox="0 0 390 844" preserveAspectRatio="xMidYMid slice" xmlns="${NS}">${SCENES[n]()}</svg>`;
-  cap.textContent = `Idea ${n + 1} of 3 · ${NAMES[n]} · round 2`;
+  cap.textContent = `Idea ${n + 1} of 3 · ${NAMES[n]} · round 3`;
   document.querySelectorAll('.bar button[data-n]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.n === n)));
 }
 document.querySelectorAll('.bar button[data-n]').forEach(b => b.onclick = () => play(+b.dataset.n));
