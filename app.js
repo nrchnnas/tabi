@@ -1,6 +1,6 @@
 // Tabi: family trip companion. All trip content arrives encrypted and is unlocked by the key in the link.
 const $ = (s, r = document) => r.querySelector(s);
-const VERSION = 21;
+const VERSION = 22;
 const app = $('#app'), tabsEl = $('#tabs'), sheetRoot = $('#sheet-root');
 
 // ---------- tiny DOM helper ----------
@@ -216,7 +216,9 @@ function stopForm(day, stop, preset) {
     h('div', { class: 'acts' }, h('button', { class: 'btn pri', onclick: save }, stop ? 'Save' : 'Add to the plan')));
   const scrim = h('div', { class: 'scrim', onclick: (e) => { if (e.target === scrim) closeLayer(); } }, sheet); openLayer(scrim);
 }
-let view = store.get('tabi:view', 'today');
+// A fresh open starts on Today; a return to the app or a self-update reload keeps the page.
+let view = 'today';
+try { if (sessionStorage.getItem('tabi:open')) view = store.get('tabi:view', 'today'); else { sessionStorage.setItem('tabi:open', '1'); store.set('tabi:view', 'today'); } } catch (e) {}
 let dayId = null;
 
 // ---------- time ----------
