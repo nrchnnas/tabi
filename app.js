@@ -918,6 +918,27 @@ function installCard() {
 const TABS = [['today', 'Today', 'today'], ['days', 'Days', 'days'], ['ideas', 'Ideas', 'ideas'], ['bookings', 'Bookings', 'book'], ['more', 'More', 'more']];
 const VIEWS = { today: renderToday, days: renderDays, ideas: renderIdeas, bookings: renderBookings, more: renderMore };
 function go(v) { view = v; store.set('tabi:view', v); render(); scrollTo(0, 0); }
+// Days page: swipe sideways to change the day, like flicking through photos.
+{
+  let sx = 0, sy = 0, st = 0, ok = false;
+  app.addEventListener('touchstart', (e) => {
+    const t = e.touches[0];
+    ok = view === 'days' && e.touches.length === 1 && !sheetRoot.children.length && !arrange &&
+      t.clientX > 28 && t.clientX < innerWidth - 28 && // leave the screen edges to the phone's own back gesture
+      !e.target.closest('.days, .chips, .jump, input, textarea, select');
+    sx = t.clientX; sy = t.clientY; st = Date.now();
+  }, { passive: true });
+  app.addEventListener('touchend', (e) => {
+    if (!ok) return; ok = false;
+    const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
+    if (Math.abs(dx) < 64 || Math.abs(dx) < 2.2 * Math.abs(dy) || Date.now() - st > 700) return;
+    const i = D.days.findIndex(d => d.id === dayId), j = i + (dx < 0 ? 1 : -1);
+    if (i < 0 || j < 0 || j >= D.days.length) { toast(dx < 0 ? 'This is the last day' : 'This is the first day'); return; }
+    dayId = D.days[j].id; render(); scrollTo(0, 0);
+    const w = app.querySelector('.wrap'); if (w) { w.classList.add(dx < 0 ? 'in-right' : 'in-left'); }
+  }, { passive: true });
+  app.addEventListener('touchcancel', () => { ok = false; }, { passive: true });
+}
 function render() {
   app.className = 'v-' + (VIEWS[view] ? view : 'today');
   app.replaceChildren(...[VIEWS[view] ? VIEWS[view]() : renderToday()].flat(9).filter(Boolean));

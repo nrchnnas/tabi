@@ -571,3 +571,9 @@ b.late{color:var(--red)}
 .ticket .time.words{font-size:34px;white-space:normal}
 .line .t{white-space:normal}
 .line .t small{display:block;font:500 11.5px/1.1 var(--body);color:var(--ink3);text-transform:lowercase}
+
+@keyframes inRight{from{transform:translateX(36px);opacity:0}to{transform:none;opacity:1}}
+@keyframes inLeft{from{transform:translateX(-36px);opacity:0}to{transform:none;opacity:1}}
+.wrap.in-right{animation:inRight .22s cubic-bezier(.2,.7,.2,1)}
+.wrap.in-left{animation:inLeft .22s cubic-bezier(.2,.7,.2,1)}
+#app.v-days{overscroll-behavior-x:contain}
