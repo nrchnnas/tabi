@@ -144,13 +144,15 @@ function placeSheet(name, stop) {
       h('div', {}, h('h2', {}, name), p.jp && p.jp !== name ? h('div', { class: 'jp', lang: 'ja' }, p.jp) : null,
         h('div', { class: 'small muted' }, [p.type, p.area].filter(Boolean).join(' · '))),
       closeBtn()),
-    info?.photo ? h('div', { class: 'photo', role: 'img', 'aria-label': info.photoAlt || name, style: `background-image:url("${encodeURI(info.photo)}")` }) : null,
-    info?.photoCredit ? h('div', { class: 'small muted', style: 'margin-top:4px' }, info.photoCredit) : null,
+    /^https:\/\//.test(info?.photo || '') ? h('figure', { style: 'margin:0' },
+      h('img', { class: 'photo', src: info.photo, alt: info.photoAlt || name, loading: 'lazy', referrerpolicy: 'no-referrer',
+        onerror: (e) => e.currentTarget.parentNode.remove() }),
+      info.photoCredit ? h('figcaption', { class: 'small muted', style: 'margin-top:4px;font-size:13px' }, info.photoCredit) : null) : null,
     info?.about ? h('div', { class: 'blk' }, h('p', {}, info.about)) : null,
     stop ? h('div', { class: 'blk' }, h('h3', {}, stop.time ? `${stop.time} · the plan` : 'The plan'), h('p', {}, stop.plan),
       stop.getting ? h('p', { class: 'muted small', style: 'margin-top:4px' }, 'Getting there: ' + stop.getting) : null) : null,
     (stop?.note || p.note) ? h('div', { class: 'blk' }, h('h3', {}, 'Know before you go'), h('p', {}, stop?.note || p.note),
-      stop?.note && p.note && p.note !== stop.note ? h('p', { class: 'muted', style: 'margin-top:6px' }, p.note) : null) : null,
+    ) : null,
     h('div', { class: 'acts' },
       ext(mapUrl(name), 'btn pri', svg('pin'), 'Map'),
       ext(dirUrl(name), 'btn', svg('dir'), 'Directions'),
@@ -402,7 +404,7 @@ function checkRow({ text, note, tel, done, onToggle, onRemove }) {
   const box = h('button', { class: 'box', role: 'checkbox', 'aria-checked': String(!!done), 'aria-label': text,
     onclick: () => { const v = onToggle(); row.classList.toggle('done', v); box.setAttribute('aria-checked', String(v)); } }, h('i', {}));
   row.append(box, h('div', { class: 'txt' }, h('span', {}, text), note ? h('small', {}, note) : null,
-    tel ? h('small', {}, h('a', { href: 'tel:' + tel }, 'Call ' + tel)) : null),
+    tel ? h('small', {}, h('a', { href: 'tel:' + tel.replace(/[^+\d]/g, '') }, 'Call ' + tel)) : null),
     onRemove ? h('button', { class: 'x', 'aria-label': 'Remove ' + text, onclick: onRemove }, svg('x')) : h('span', {}));
   return row;
 }
