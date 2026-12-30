@@ -524,3 +524,6 @@ b.late{color:var(--red)}
 .line.arr .stop.mv{grid-template-columns:1fr;gap:10px;width:100%;padding:12px 14px}
 .line.arr .mvb{justify-content:flex-start}
 .line.arr .mvb button.day{white-space:nowrap;padding:0 14px;margin-left:auto;background:transparent;border:1px solid var(--line)}
+.bk-tags{display:flex;gap:6px;flex-wrap:wrap}
+.bk-status{background:var(--sand);color:var(--ink);border-radius:99px;padding:3px 10px;font-size:13px;font-weight:600}
+.bk .acts:empty{display:none}

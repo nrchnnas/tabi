@@ -156,6 +156,7 @@ function rebuild() {
   D.files ??= []; D.ideas ??= []; D.backups ??= []; D.config ??= {};
   D.days.forEach(d => d.stops.forEach((st, i) => { st.key = `${d.id}:${i}`; }));
   SH = { idea: {}, todo: {}, wishes: [], tasks: [], bookings: [] };
+  SH.bookings = (D.bookings || []).map(b => ({ ...b, fixed: true }));
   const seen = new Set(remote.map(r => r.id));
   for (const c of [...remote, ...outbox.filter(o => !seen.has(o.id))]) { try { applyChange(c); } catch { /* skip a bad row */ } }
 }
@@ -709,15 +710,16 @@ function bookingForm(b) {
 }
 function bookingCard(b) {
   return h('section', { class: 'bk' },
-    h('div', { class: 'bk-top' }, h('span', { class: 'bk-type' }, b.type || 'Other'), h('span', { class: 'num' }, [b.date ? fmtDate(b.date) : 'No day yet', b.time].filter(Boolean).join(' · '))),
+    h('div', { class: 'bk-top' }, h('span', { class: 'bk-tags' }, h('span', { class: 'bk-type' }, b.type || 'Other'), b.status ? h('span', { class: 'bk-status' }, b.status) : null), h('span', { class: 'num' }, [b.date ? fmtDate(b.date) : 'No day yet', b.time].filter(Boolean).join(' · '))),
     h('h3', {}, b.title), b.place ? h('p', { class: 'bk-p' }, b.place) : null, b.note ? h('p', { class: 'bk-n' }, b.note) : null,
     b.ref ? h('div', { class: 'st-row' }, h('small', {}, 'Booking'), copyBtn(b.ref)) : null,
     h('div', { class: 'acts' },
       b.place ? ext(mapUrl(b.place), 'btn sm', svg('pin'), 'Map') : null,
       b.link && /^https:\/\//i.test(b.link) ? ext(b.link, 'btn sm', svg('link'), 'Confirmation') : null,
-      h('button', { class: 'btn ghost sm', onclick: () => askWho(() => bookingForm(b)) }, svg('edit'), 'Change'),
-      armed(h('button', { class: 'btn ghost sm' }, 'Remove'), 'Tap again', () => askWho(() => { emit('bookingDel', b.id); render(); toast('Booking removed'); }))),
-    h('p', { class: 'note-local' }, 'Added by ' + b.who));
+      b.fixed ? null : h('button', { class: 'btn ghost sm', onclick: () => askWho(() => bookingForm(b)) }, svg('edit'), 'Change'),
+      b.fixed ? null : armed(h('button', { class: 'btn ghost sm' }, 'Remove'), 'Tap again', () => askWho(() => { emit('bookingDel', b.id); render(); toast('Booking removed'); }))),
+    D.files.filter(f => f.ref === b.title).map(fileBtn),
+    b.fixed ? null : h('p', { class: 'note-local' }, 'Added by ' + b.who));
 }
 const dayBookings = (day) => SH.bookings.filter(b => b.date === day.date).sort((a, b) => (a.time || '').localeCompare(b.time || ''));
 function renderBookings() {
