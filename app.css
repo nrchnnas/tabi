@@ -527,3 +527,23 @@ b.late{color:var(--red)}
 .bk-tags{display:flex;gap:6px;flex-wrap:wrap}
 .bk-status{background:var(--sand);color:var(--ink);border-radius:99px;padding:3px 10px;font-size:13px;font-weight:600}
 .bk .acts:empty{display:none}
+
+/* calmer tiles: one weather card, one driving card, tips as plain text */
+.wxrow{display:grid;grid-template-columns:auto 1fr;gap:16px;align-items:start}
+.wxrow + .wxrow{margin-top:12px;padding-top:12px;border-top:1px solid color-mix(in srgb,var(--on-indigo2) 28%,transparent)}
+.wxrow .big{margin-top:0;min-width:108px;font-size:32px}
+.wxrow .tl{color:var(--on-indigo)!important;font-size:15px}
+.tile .tip{margin-top:5px;font-size:14.5px;line-height:1.4;color:var(--on-indigo2);padding-left:10px;border-left:2px solid var(--red-btn)}
+.tile.dr .legs small{padding-left:0}
+/* the date strip: today is a dot, the open day is the only box */
+.days button.today:not([aria-current=true]){box-shadow:none}
+.days button.today b::after{content:"";display:block;width:6px;height:6px;border-radius:50%;background:var(--red-btn);margin:3px auto -3px}
+/* bookings shown inside a day stay short */
+.bk.compact{padding:12px 14px}
+.bk.compact h3{font-size:18px;margin-top:8px}
+.bk-more{margin-top:6px}
+.bk-more summary{cursor:pointer;font-size:14.5px;font-weight:600;color:var(--ink2);padding:6px 0;list-style:none}
+.bk-more summary::after{content:" +"}
+.bk-more[open] summary::after{content:" −"}
+.line .t{white-space:nowrap}
+@media (min-width:1180px){.days button.today b::after{display:none}.days button.today:not([aria-current=true]){box-shadow:inset 0 0 0 1.5px var(--indigo)}}

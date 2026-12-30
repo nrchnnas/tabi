@@ -476,11 +476,17 @@ function driveTile(d) {
 }
 function dayTiles(day) {
   const wx = D.weather.filter(w => w.date === day.date), dr = D.drives.filter(w => w.date === day.date);
-  const drives = dr.length > 1 ? h('div', { class: 'tile dr wide' },
-    h('div', { class: 'tl' }, svg('car'), `Driving today, ${dr.length} legs`),
-    h('div', { class: 'big num' }, hmDur(dr.reduce((a, d) => a + d.minutes, 0)), h('small', {}, ' in total')),
-    h('ul', { class: 'legs' }, dr.map(d => h('li', {}, h('b', { class: 'num' }, hmDur(d.minutes)), h('span', {}, d.drive, d.watch ? h('small', {}, d.watch) : null))))) : dr.map(driveTile);
-  return wx.length || dr.length ? h('div', { class: 'tiles' }, wx.map(wxTile), drives) : null;
+  if (!wx.length && !dr.length) return null;
+  // one weather card and one driving card on every day, whatever the number of places or legs
+  const weather = wx.length ? h('div', { class: 'tile wx wide' }, wx.map(w => h('div', { class: 'wxrow' },
+    h('div', { class: 'big num' }, w.high.replace('C', ''), h('small', {}, ' / ' + w.low.replace('C', ''))),
+    h('div', {}, h('div', { class: 'tl' }, svg(wxIcon(w.summary)), w.place), h('div', { class: 'tx' }, w.summary),
+      w.watch ? h('div', { class: 'tip' }, w.watch) : null)))) : null;
+  const drives = dr.length ? h('div', { class: 'tile dr wide' },
+    h('div', { class: 'tl' }, svg('car'), dr.length > 1 ? `Driving today, ${dr.length} legs` : 'Driving today'),
+    h('div', { class: 'big num' }, hmDur(dr.reduce((a, d) => a + d.minutes, 0)), dr.length > 1 ? h('small', {}, ' in total') : null),
+    h('ul', { class: 'legs' }, dr.map(d => h('li', {}, h('b', { class: 'num' }, hmDur(d.minutes)), h('span', {}, d.drive, d.watch ? h('small', {}, d.watch) : null))))) : null;
+  return h('div', { class: 'tiles' }, weather, drives);
 }
 // The whole route as a line of stations, with where you are tonight marked.
 function routeStrip(day) {
@@ -591,7 +597,7 @@ function renderDays() {
     timeline(day, np, true),
     h('div', { class: 'acts' }, h('button', { class: 'btn ghost', onclick: () => askWho(() => stopForm(day)) }, svg('plus'), 'Add a stop to this day'))),
     h('aside', { class: 'side' },
-    dayBookings(day).length ? [h('div', { class: 'sec' }, 'Booked for this day'), dayBookings(day).map(bookingCard)] : null,
+    dayBookings(day).length ? [h('div', { class: 'sec' }, 'Booked for this day'), dayBookings(day).map(b => bookingCard(b, true))] : null,
     hasTasks(day) ? dayTasks(day) : null,
     ht ? [h('div', { class: 'sec' }, 'Where you sleep'), hotelCard(ht, false)] : null,
     hasTasks(day) ? null : dayTasks(day),
@@ -708,10 +714,10 @@ function bookingForm(b) {
     h('div', { class: 'acts' }, h('button', { class: 'btn pri', onclick: save }, b ? 'Save' : 'Add booking')));
   const scrim = h('div', { class: 'scrim', onclick: (e) => { if (e.target === scrim) closeLayer(); } }, sheet); openLayer(scrim);
 }
-function bookingCard(b) {
-  return h('section', { class: 'bk' },
+function bookingCard(b, compact) {
+  return h('section', { class: 'bk' + (compact ? ' compact' : '') },
     h('div', { class: 'bk-top' }, h('span', { class: 'bk-tags' }, h('span', { class: 'bk-type' }, b.type || 'Other'), b.status ? h('span', { class: 'bk-status' }, b.status) : null), h('span', { class: 'num' }, [b.date ? fmtDate(b.date) : 'No day yet', b.time].filter(Boolean).join(' · '))),
-    h('h3', {}, b.title), b.place ? h('p', { class: 'bk-p' }, b.place) : null, b.note ? h('p', { class: 'bk-n' }, b.note) : null,
+    h('h3', {}, b.title), b.place ? h('p', { class: 'bk-p' }, b.place) : null, b.note ? (compact ? h('details', { class: 'bk-more' }, h('summary', {}, 'Details'), h('p', { class: 'bk-n' }, b.note)) : h('p', { class: 'bk-n' }, b.note)) : null,
     b.ref ? h('div', { class: 'st-row' }, h('small', {}, 'Booking'), copyBtn(b.ref)) : null,
     h('div', { class: 'acts' },
       b.place ? ext(mapUrl(b.place), 'btn sm', svg('pin'), 'Map') : null,
