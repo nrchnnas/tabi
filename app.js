@@ -34,6 +34,16 @@ const ICONS = {
   dl: '<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   bed: '<path d="M3 18V7M3 14h18v4M21 14v-2a3 3 0 00-3-3h-7v5"/><circle cx="7" cy="11" r="1.6"/>',
+  snow: '<path d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9M12 6l-2-2M12 6l2-2M12 18l-2 2M12 18l2 2"/>',
+  cloud: '<path d="M7 18a4 4 0 01-.6-7.96A5.5 5.5 0 0117 9.5a4.25 4.25 0 01.5 8.5z"/>',
+  rain: '<path d="M7 15a4 4 0 01-.6-7.96A5.5 5.5 0 0117 6.5a4.25 4.25 0 01.5 8.5z"/><path d="M8.5 18l-1 3M12.5 18l-1 3M16.5 18l-1 3"/>',
+  walk: '<circle cx="13" cy="4.5" r="1.8"/><path d="M9 21l2.5-6-2.5-3 1.5-4.5 3 .5 2 3 3 1M11 15l3 2 1 4M10.5 7.5L7 9.5v3"/>',
+  car: '<path d="M4 16v-3l2-5h12l2 5v3M4 16h16M4 16v2M20 16v2M6.5 13h11"/><circle cx="7.5" cy="16" r="0.6"/><circle cx="16.5" cy="16" r="0.6"/>',
+  train: '<rect x="6" y="3" width="12" height="14" rx="3"/><path d="M6 11h12M9 21l1.5-4M15 21l-1.5-4M9.5 14h.01M14.5 14h.01"/>',
+  plane: '<path d="M21 12l-7-1.5L10 3H8l2 7.5-5 .5-1.5-2H2l1 3-1 3h1.5L5 13l5 .5L8 21h2l4-7.5 7-1.5z"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  key: '<circle cx="8" cy="14" r="4"/><path d="M11 11l9-9M16 6l3 3"/>',
+  chev: '<path d="M9 6l6 6-6 6"/>',
 };
 const icon = (n) => h('svg', { class: 'i', viewBox: '0 0 24 24', 'aria-hidden': 'true', html: ICONS[n] || '' });
 // innerHTML on an SVG created with createElement would be HTML-namespaced, so build it properly:
@@ -366,8 +376,9 @@ function timeline(day, np) {
       h('span', { class: 't num' }, s.time || ''), h('span', { class: 'dot' }),
       h('button', { class: 'stop', onclick: () => placeSheet(s.place, s) },
         s.optional ? h('span', { class: 'tag' }, 'Optional') : null,
-        s.plan.replace(/^Optional:\s*/, ''),
-        h('span', { class: 'p' }, s.place + (s.getting ? ' · ' + s.getting : '')),
+        s.getting ? h('span', { class: 'leg' }, svg(legIcon(s.getting)), s.getting) : null,
+        h('span', { class: 'ttl' }, s.plan.replace(/^Optional:\s*/, '')),
+        h('span', { class: 'p' }, s.place),
         hoursEl(s.place, s.date || day.date, np),
         s.by ? h('span', { class: 'by' }, 'Changed by ' + s.by) : null));
   }));
@@ -380,18 +391,22 @@ function copyBtn(text) {
 }
 function hotelCard(ht, full) {
   const files = D.files.filter(f => f.ref === ht.name);
-  return h('section', { class: full ? 'card' : 'hotel' },
-    h('b', { style: full ? 'font:700 21px/1.25 var(--display);display:block' : null }, ht.name),
+  const jp = place(ht.place || ht.name)?.jp;
+  return h('section', { class: 'stay' + (full ? ' full' : '') },
+    h('div', { class: 'st-lab' }, svg('bed'), `${ht.stop} · ${ht.nights} night${ht.nights > 1 ? 's' : ''}`),
+    h('b', { class: 'st-name' }, ht.name),
+    jp && jp !== ht.name ? h('div', { class: 'jp', lang: 'ja' }, jp) : null,
+    h('div', { class: 'st-row' },
+      h('div', {}, h('small', {}, 'Check in'), h('b', {}, fmtDate(ht.checkIn)), h('span', {}, ht.checkInWindow || '')),
+      h('div', {}, h('small', {}, 'Check out'), h('b', {}, fmtDate(ht.checkOut))),
+      h('div', {}, h('small', {}, 'Booking'), copyBtn(ht.booking))),
     h('dl', { class: 'kv' },
-      h('dt', {}, 'Dates'), h('dd', {}, `${fmtDate(ht.checkIn)} to ${fmtDate(ht.checkOut)} · ${ht.nights} night${ht.nights > 1 ? 's' : ''}`),
-      h('dt', {}, 'Check-in'), h('dd', {}, ht.checkInWindow || ''),
-      h('dt', {}, 'Booking'), h('dd', {}, copyBtn(ht.booking)),
       full ? [h('dt', {}, 'Rooms'), h('dd', {}, ht.rooms), h('dt', {}, 'Address'), h('dd', {}, ht.address)] : null,
       h('dt', {}, 'Parking'), h('dd', {}, ht.parking),
       full && ht.phone ? [h('dt', {}, 'Phone'), h('dd', {}, h('a', { href: 'tel:' + ht.phone.replace(/[^+\d]/g, '') }, ht.phone))] : null),
-    full && ht.notes ? h('p', { class: 'small muted', style: 'margin-top:8px' }, ht.notes) : null,
+    full && ht.notes ? h('p', { class: 'small st-note' }, ht.notes) : null,
     h('div', { class: 'acts' },
-      ext(mapUrl(ht.place || ht.name), 'btn sm', svg('pin'), 'Map'),
+      ext(dirUrl(ht.place || ht.name), 'btn sm', svg('dir'), 'Directions'),
       h('button', { class: 'btn sm', onclick: () => showDriver(ht.place || ht.name) }, svg('van'), 'Show driver'),
       files.map(f => h('button', { class: 'btn sm', onclick: () => openFile(f) }, svg('file'), 'Confirmation'))));
 }
@@ -405,6 +420,48 @@ function dayFacts(day) {
   ];
 }
 
+const wxIcon = (t) => /snow/i.test(t) ? 'snow' : /rain|shower/i.test(t) ? 'rain' : /cloud/i.test(t) ? 'cloud' : 'sun';
+const legIcon = (t) => /flight/i.test(t) ? 'plane' : /train|subway|stop from/i.test(t) ? 'train' : /drive|express|parking|taxi/i.test(t) && !/^walk/i.test(t) ? 'car' : 'walk';
+const hmDur = (min) => min < 60 ? `${min} min` : `${Math.floor(min / 60)} h${min % 60 ? ' ' + String(min % 60).padStart(2, '0') : ''}`;
+function wxTile(w) {
+  return h('div', { class: 'tile wx' },
+    h('div', { class: 'tl' }, svg(wxIcon(w.summary)), w.place),
+    h('div', { class: 'big num' }, w.high.replace('C', ''), h('small', {}, ' / ' + w.low.replace('C', ''))),
+    h('div', { class: 'tx' }, w.summary),
+    w.watch ? h('div', { class: 'tw' }, w.watch) : null);
+}
+function driveTile(d) {
+  return h('div', { class: 'tile dr' },
+    h('div', { class: 'tl' }, svg('car'), 'Drive'),
+    h("div", { class: "big num" }, hmDur(d.minutes)),
+    h('div', { class: 'tx' }, d.drive),
+    d.watch ? h('div', { class: 'tw' }, d.watch) : null);
+}
+function dayTiles(day) {
+  const wx = D.weather.filter(w => w.date === day.date), dr = D.drives.filter(w => w.date === day.date);
+  const drives = dr.length > 1 ? h('div', { class: 'tile dr wide' },
+    h('div', { class: 'tl' }, svg('car'), `Driving today, ${dr.length} legs`),
+    h('div', { class: 'big num' }, hmDur(dr.reduce((a, d) => a + d.minutes, 0)), h('small', {}, ' in total')),
+    h('ul', { class: 'legs' }, dr.map(d => h('li', {}, h('b', { class: 'num' }, hmDur(d.minutes)), h('span', {}, d.drive, d.watch ? h('small', {}, d.watch) : null))))) : dr.map(driveTile);
+  return wx.length || dr.length ? h('div', { class: 'tiles' }, wx.map(wxTile), drives) : null;
+}
+// The whole route as a line of stations, with where you are tonight marked.
+function routeStrip(day) {
+  const cur = D.hotels.indexOf(hotelFor(day.date));
+  const before = day.date < D.hotels[0].checkIn;
+  return h('ol', { class: 'route', 'aria-label': 'The route' }, D.hotels.map((x, i) => {
+    const st = before ? '' : i < cur || (cur < 0 && day.date >= x.checkOut) ? 'past' : i === cur ? 'here' : '';
+    const d = D.days.find(d => d.date === x.checkIn);
+    return h('li', { class: st }, h('button', { 'aria-current': st === 'here' ? 'step' : null, onclick: () => { if (d) { dayId = d.id; go('days'); } } },
+      h('i', {}), h('span', {}, x.stop.replace('Lake ', ''))));
+  }));
+}
+function untilText(np, t) {
+  if (!t || !/^\d\d:\d\d$/.test(t)) return '';
+  const m = (+t.slice(0, 2)) * 60 + (+t.slice(3)) - ((+np.hm.slice(0, 2)) * 60 + (+np.hm.slice(3)));
+  if (m <= 0 || m > 12 * 60) return '';
+  return m < 60 ? `in ${m} min` : `in ${Math.floor(m / 60)} h${m % 60 ? ' ' + (m % 60) + ' min' : ''}`;
+}
 // The day's place on the route, like the name board on a station platform.
 function stationSign(day) {
   const i = D.days.indexOf(day); const short = (d) => d ? d.title.split(/ to |,| and /).pop().trim() : '';
@@ -438,28 +495,29 @@ function renderToday() {
       h('div', { class: 'date' }, `${fmtDate(day.date)} · ${day.label}`),
       day.date.endsWith('-01-01') ? h('div', { class: 'greet' }, h('span', { lang: 'ja' }, '明けましておめでとう'), 'Happy New Year') : null,
       h('h1', {}, day.title),
-      wx ? h('div', { class: 'sub' }, svg('sun'), `${wx.place} ${wx.high} / ${wx.low} · ${wx.summary.toLowerCase()}`) : null,
-      wx?.watch ? h('div', { class: 'watch' }, wx.watch) : null,
-      stationSign(day)),
+      routeStrip(day)),
     h('div', { class: 'wrap cols' }, h('div', { class: 'main' },
       cur && next ? h('button', { class: 'nowbar', onclick: () => placeSheet(cur.place, cur) },
         h('span', { class: 'lab' }, 'Now'), h('span', { class: 'what' }, cur.plan.replace(/^Optional:\s*/, ''), (() => { const l = hoursLine(cur.place, day.date, np); return l?.warn ? h('span', { class: 'hrs' }, h('b', { class: l.cls }, l.warn)) : null; })())) : null,
-      hero ? h('section', { class: 'next' },
-        h('div', { class: 'lab' }, next ? 'Up next' : 'Now'),
-        h('div', { class: 'time num' }, hero.time),
-        h('h2', {}, hero.plan.replace(/^Optional:\s*/, '')),
-        h('div', { class: 'where' }, hero.place + (hero.getting ? ' · ' + hero.getting : '')),
-        hoursEl(hero.place, day.date, np) ? h('p', { class: 'note' }, hoursEl(hero.place, day.date, np)) : null,
-        hero.note ? h('p', { class: 'note' }, hero.note) : null,
+      hero ? h('section', { class: 'ticket' },
+        h('div', { class: 'tk-top' },
+          h('div', { class: 'tk-lab' }, h('span', {}, next ? 'Up next' : 'Now'), next && !hero.nextDay && untilText(np, hero.t) ? h('b', {}, untilText(np, hero.t)) : null),
+          h('div', { class: 'time num' }, hero.time),
+          h('h2', {}, hero.plan.replace(/^Optional:\s*/, '')),
+          h('div', { class: 'where' }, svg('pin'), h('span', {}, hero.place, place(hero.place)?.jp && place(hero.place).jp !== hero.place ? h('span', { class: 'jp', lang: 'ja' }, place(hero.place).jp) : null)),
+          hero.getting ? h('div', { class: 'where' }, svg(legIcon(hero.getting)), h('span', {}, hero.getting)) : null,
+          hoursEl(hero.place, day.date, np) ? h('div', { class: 'where' }, svg('clock'), hoursEl(hero.place, day.date, np)) : null,
+          hero.note ? h('p', { class: 'note' }, hero.note) : null),
+        h('div', { class: 'tk-cut', 'aria-hidden': 'true' }),
         h('div', { class: 'acts' },
           ext(dirUrl(hero.place), 'btn pri', svg('dir'), 'Directions'),
           ext(mapUrl(hero.place), 'btn', svg('pin'), 'Map'),
           h('button', { class: 'btn', onclick: () => showDriver(hero.place) }, svg('van'), 'Show driver'))) : null,
-      h('div', { class: 'sec' }, "Today's plan", h('small', {}, 'Times are a guide. Open a stop for details')),
+      dayTiles(day),
+      h('div', { class: 'sec' }, "Today's plan", h('small', {}, 'Times are a guide')),
       timeline(day, np)),
      h('aside', { class: 'side' },
       hasTasks(day) ? dayTasks(day) : null,
-      dayFacts(day).flat().length ? [h('div', { class: 'sec' }, 'Good to know'), h('div', { class: 'facts' }, dayFacts(day))] : null,
       ht ? [h('div', { class: 'sec' }, 'Tonight'), hotelCard(ht, false)] : null,
       hasTasks(day) ? null : dayTasks(day),
       tomorrow ? [h('div', { class: 'sec' }, 'Tomorrow'),
@@ -489,8 +547,7 @@ function renderDays() {
   const backs = D.backups.filter(b => b.stops.some(s => s.date === day.date));
   return [strip, h('div', { class: 'wrap' },
     h('div', { class: 'dayhead' }, h('div', { class: 'date' }, `${fmtDate(day.date)} · ${day.label}`), h('h1', {}, day.title),
-      stationSign(day),
-      h('div', { class: 'facts' }, dayFacts(day))),
+      routeStrip(day), dayTiles(day)),
    h('div', { class: 'cols' }, h('div', { class: 'main' },
     h('div', { class: 'sec' }, 'The plan', h('small', {}, 'Open a stop for details')),
     timeline(day, np),
@@ -508,12 +565,22 @@ let iq = '', iarea = 'All', itype = 'All';
 function renderIdeas() {
   const ORDER = ['Kanazawa', 'Nagano and Togakushi', 'Hakuba', 'Matsumoto', 'Lake Yamanaka and Fuji', 'Hakone', 'Tokyo'];
   const areas = ['All', ...[...new Set(D.ideas.map(i => i.area).filter(Boolean))].sort((x, y) => (ORDER.indexOf(x) + 99) % 99 - (ORDER.indexOf(y) + 99) % 99)];
-  const list = h('div', { class: 'grid' });
+  const list = h('div', { class: 'groups' });
+  let openArea = (todayDay() && areas.find(a => dayAreas(todayDay()).some(x => x === a || a.includes(x.split(' ')[0])))) || areas[1];
   const draw = () => {
     const q = iq.trim().toLowerCase();
-    const hits = D.ideas.filter(i => (iarea === 'All' || i.area === iarea) && (itype === 'All' || (SH.idea[i.name]?.[who()] || '') === itype) &&
+    const hits = D.ideas.filter(i => (itype === 'All' || (SH.idea[i.name]?.[who()] || '') === itype) &&
       (!q || [i.name, i.type, i.subArea, i.goodFor, i.note, i.day, i.area].join(' ').toLowerCase().includes(q)));
-    list.replaceChildren(...(hits.length ? hits.map(ideaCard) : [h('p', { class: 'empty' }, itype !== 'All' && !q ? (who() ? 'Nothing picked here yet. Tap Want, Maybe or Skip on any idea.' : 'Tap Want, Maybe or Skip on an idea first, and say who you are.') : 'Nothing matches. Try a different word or area.')]));
+    const groups = areas.slice(1).map(a => [a, hits.filter(i => i.area === a)]).filter(([, l]) => l.length);
+    list.replaceChildren(...(groups.length ? groups.map(([a, l]) => {
+      const body = h('div', { class: 'grid' }); let built = false;
+      const fill = () => { if (!built) { built = true; body.append(...l.map(ideaCard)); } };
+      const wants = l.filter(i => Object.values(SH.idea[i.name] || {}).includes('want')).length;
+      const det = h('details', { class: 'group', open: !!q || itype !== 'All' || a === openArea, ontoggle: () => { if (det.open) { fill(); openArea = a; } } },
+        h('summary', {}, h('b', {}, a), h('span', {}, `${l.length} idea${l.length > 1 ? 's' : ''}${wants ? ` · ${wants} wanted` : ''}`), svg('chev')), body);
+      if (det.open) fill();
+      return det;
+    }) : [h('p', { class: 'empty' }, itype !== 'All' && !q ? (who() ? 'Nothing picked here yet. Tap Want, Maybe or Skip on any idea.' : 'Tap Want, Maybe or Skip on an idea first, and say who you are.') : 'Nothing matches. Try a different word.')]));
     count.textContent = `${hits.length} of ${D.ideas.length}`;
   };
   const count = h('small', {});
@@ -531,9 +598,8 @@ function renderIdeas() {
     h('div', { class: 'wrap cols' }, h('div', { class: 'main' },
       h('div', { class: 'filters' },
         h('input', { class: 'search', type: 'search', placeholder: 'Search: jazz, thrift, cafe…', 'aria-label': 'Search ideas', value: iq, oninput: (e) => { iq = e.target.value; draw(); } }),
-        chipRow(areas.map(a => [a, a]), () => iarea, v => iarea = v),
         chipRow([['All', 'Everything'], ['want', 'Want'], ['maybe', 'Maybe'], ['skip', 'Skip']], () => itype, v => itype = v)),
-      h('div', { class: 'sec' }, 'Places and activities', count), list),
+      h('div', { class: 'sec' }, 'By area', count), list),
      h('aside', { class: 'side' },
       h('div', { class: 'sec' }, 'Your own wishes'),
       h('div', { class: 'card' }, wishList, h('div', { class: 'addrow' }, wishIn, h('button', { class: 'btn ind sm', onclick: addWish }, svg('plus'), 'Add')),
@@ -561,8 +627,7 @@ function ideaCard(i) {
     h('div', { class: 'meta' }, [i.type, i.subArea || i.area, i.day].filter(Boolean).join(' · ')),
     i.goodFor ? h('p', {}, i.goodFor) : null,
     i.note ? h('p', {}, i.note) : null,
-    h('div', { class: 'row' }, ext(mapUrl(i.place || i.name), 'btn sm', svg('pin'), 'Map'), seg), others,
-    h('div', { class: 'row' }, h('button', { class: 'btn ghost sm', onclick: () => askWho(() => stopForm(ideaDay(i), null, { plan: i.name, place: i.place || i.name })) }, svg('plus'), 'Add to a day')));
+    h('div', { class: 'row' }, seg, ext(mapUrl(i.place || i.name), 'btn sm', svg('pin'), 'Map'), h('button', { class: 'btn ghost sm', onclick: () => askWho(() => stopForm(ideaDay(i), null, { plan: i.name, place: i.place || i.name })) }, svg('plus'), 'Add to a day')), others);
 }
 
 // ---------- Bookings ----------
@@ -572,19 +637,29 @@ function renderBookings() {
   return [h('div', { class: 'ptitle' }, h('h1', {}, 'Bookings'), h('p', {}, 'Flights, the van, hotels and every confirmation.')),
     h('div', { class: 'wrap cols' }, h('div', { class: 'main' },
       h('div', { class: 'sec' }, 'Flights'),
-      h('section', { class: 'card' },
-        h('dl', { class: 'kv', style: 'margin-top:0' }, h('dt', {}, 'Booking ref'), h('dd', {}, copyBtn(fl.ref))),
-        fl.legs.map(l => h('div', { style: 'margin-top:14px' },
-          h('b', { style: 'font:700 20px/1.25 var(--display)' }, `${l.flight} · ${l.dateLabel || fmtDate(l.date)}`),
-          h('div', { class: 'muted small' }, `${l.from} ${l.departs} to ${l.to} ${l.arrives}`),
-          h('div', { class: 'muted small' }, `Terminal ${l.terminal} · Seats ${l.seats}`))),
-        h('div', { style: 'margin-top:12px' }, flightFiles.map(fileBtn))),
+      fl.legs.map(l => { const code = (t) => (t.match(/\(([A-Z]{3})\)/) || [])[1] || t.slice(0, 3).toUpperCase(), city = (t) => t.replace(/\s*\([A-Z]{3}\)/, '');
+        return h('section', { class: 'pass' },
+          h('div', { class: 'ps-top' }, h('span', {}, svg('plane'), `${fl.airline} ${l.flight}`), h('b', {}, l.dateLabel || fmtDate(l.date))),
+          h('div', { class: 'ps-main' },
+            h('div', {}, h('b', {}, code(l.from)), h('span', { class: 'num' }, l.departs), h('small', {}, city(l.from))),
+            h('i', {}, svg('plane')),
+            h('div', {}, h('b', {}, code(l.to)), h('span', { class: 'num' }, l.arrives), h('small', {}, city(l.to)))),
+          h('div', { class: 'tk-cut', 'aria-hidden': 'true' }),
+          h('div', { class: 'ps-bot' },
+            h('div', {}, h('small', {}, 'Terminal'), h('b', {}, l.terminal)),
+            h('div', {}, h('small', {}, 'Seats'), h('b', {}, l.seats)),
+            h('div', {}, h('small', {}, 'Booking ref'), copyBtn(fl.ref)))); }),
+      h('section', { class: 'card', style: 'padding:6px 14px' }, flightFiles.map(fileBtn)),
       fl.returnNight?.length ? h('details', { class: 'fold' }, h('summary', {}, 'Flight home: the evening of Sat 9 Jan'),
         h('div', { class: 'in' }, h('ol', { class: 'steps' }, fl.returnNight.map(s => h('li', {}, h('span', { class: 't num' }, s.time), h('span', {}, s.step)))),
           fl.note ? h('p', { class: 'small muted', style: 'margin-top:8px' }, fl.note) : null)) : null,
       h('div', { class: 'sec' }, 'Van'),
-      h('section', { class: 'card' }, h('dl', { class: 'kv', style: 'margin-top:0' }, D.van.items.map(it => [h('dt', {}, it.k), h('dd', {}, it.v)])),
-        h('div', { style: 'margin-top:12px' }, vanFiles.map(fileBtn))),
+      (() => { const get = (k) => D.van.items.find(i => i.k === k)?.v || ''; const lead = ['Pick up', 'Pick-up place', 'Return', 'Return place'];
+        const tile = (lab, when, where) => { const [d, t] = when.split(/,\s*/); return h('div', { class: 'tile' }, h('div', { class: 'tl' }, svg('key'), lab), h('div', { class: 'big num' }, t || d), h('div', { class: 'tx' }, t ? d : ''), h('div', { class: 'tw plain' }, where)); };
+        return [h('div', { class: 'tiles' }, tile('Pick up', get('Pick up'), get('Pick-up place')), tile('Return', get('Return'), get('Return place'))),
+          h('details', { class: 'fold' }, h('summary', {}, 'Van details and rules'), h('div', { class: 'in' },
+            h('dl', { class: 'kv', style: 'margin-top:0' }, D.van.items.filter(i => !lead.includes(i.k)).map(it => [h('dt', {}, it.k), h('dd', {}, it.v)])))),
+          h('section', { class: 'card', style: 'padding:6px 14px' }, vanFiles.map(fileBtn))]; })(),
       h('div', { class: 'sec' }, 'Hotels'),
       h('div', { class: 'grid' }, D.hotels.map(x => hotelCard(x, true)))),
      h('aside', { class: 'side' },
@@ -629,7 +704,7 @@ function renderMore() {
     h('div', { class: 'wrap masonry' },
       h('section', { class: 'grp' },
       h('div', { class: 'sec' }, 'Emergency numbers in Japan'),
-      h('section', { class: 'card' }, D.emergency.map(e => h('a', { class: 'filebtn', href: 'tel:' + e.v.replace(/[^#+\d]/g, ''), style: 'text-decoration:none' }, svg('phone'), h('span', {}, e.k, h('small', { class: 'num' }, e.v)))))),
+      h('div', { class: 'tiles sos' }, D.emergency.map(e => h('a', { class: 'tile', href: 'tel:' + e.v.replace(/[^#+\d]/g, '') }, h('div', { class: 'tl' }, svg('phone'), 'Tap to call'), h('div', { class: 'big num' }, e.v), h('div', { class: 'tx' }, e.k))))),
       installCard() ? h('section', { class: 'grp' }, h('div', { class: 'sec' }, 'App'), installCard()) : null,
       isMe() ? h('section', { class: 'grp' }, [h('div', { class: 'sec' }, 'My list', h('small', {}, 'Only on this device')),
         myList('book', 'Bookings to make', 'A booking to make'), myList('do', 'Want to do', 'Something to do'), myList('buy', 'Want to buy', 'Something to buy')]) : null,
@@ -690,7 +765,7 @@ const hasTasks = (day) => { const a = dayAreas(day); return SH.tasks.some(t => t
 function dayTasks(day) {
   const areas = dayAreas(day);
   const list = SH.tasks.filter(t => t.day === day.id || (t.area && areas.includes(t.area)));
-  return [h('div', { class: 'sec' }, 'To do and check out here', h('small', {}, areas.join(', '))),
+  return [h('div', { class: 'sec' }, 'To do here', h('small', {}, areas.join(', '))),
     list.length ? h('section', { class: 'card', style: 'padding:6px 10px' }, list.map(t => taskRow(t, true))) : null,
     h('div', { class: 'acts' }, h('button', { class: 'btn ghost', onclick: () => askWho(() => taskForm('d:' + day.id)) }, svg('plus'), 'Add something for this day'))];
 }
