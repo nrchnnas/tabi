@@ -243,6 +243,11 @@ function placeSheet(name, stop) {
     info?.about ? h('div', { class: 'blk' }, h('p', {}, info.about)) : null,
     stop ? h('div', { class: 'blk' }, h('h3', {}, stop.time ? `${stop.time} · the plan` : 'The plan'), h('p', {}, stop.plan),
       stop.getting ? h('p', { class: 'muted small', style: 'margin-top:4px' }, 'Getting there: ' + stop.getting) : null) : null,
+    (() => { const date = stop?.date || D.days.find(d => d.stops.includes(stop))?.date || Object.keys(D.hours?.[name] || {})[0];
+      const l = date && hoursLine(name, date, nowParts()); if (!l) return null;
+      return h('div', { class: 'blk' }, h('h3', {}, `Opening hours, ${fmtDate(date)}`),
+        h('p', {}, l.warn ? h('b', { class: l.cls }, l.warn + '. ') : null, l.text),
+        l.confirmed ? null : h('p', { class: 'small muted', style: 'margin-top:4px' }, 'These are the usual hours and may differ over New Year. ', ext(mapUrl(name), '', 'Check live hours on Google Maps'), '.')); })(),
     (stop?.note || p.note) ? h('div', { class: 'blk' }, h('h3', {}, 'Know before you go'), h('p', {}, stop?.note || p.note),
     ) : null,
     h('div', { class: 'acts' },
@@ -295,6 +300,30 @@ async function openFile(f) {
 const fileBtn = (f) => h('button', { class: 'filebtn', onclick: () => openFile(f) }, svg('file'),
   h('span', {}, f.title, h('small', {}, `${f.pages} page${f.pages > 1 ? 's' : ''}`)));
 
+// ---------- opening hours ----------
+const hoursFor = (name, date) => D.hours?.[name]?.[date] || null;
+const mins = (t) => +t.slice(0, 2) * 60 + +t.slice(3, 5);
+// Returns {text, warn, cls} for a place on a date; warn only when that date is today.
+function hoursLine(name, date, np) {
+  const hr = hoursFor(name, date); if (!hr) return null;
+  let warn = '', cls = '';
+  if (np && np.date === date) {
+    const now = mins(np.hm);
+    const end = hr.lastEntry || hr.close;
+    if (hr.open && now < mins(hr.open)) warn = `Opens at ${hr.open}`;
+    else if (end && /^\d\d:\d\d$/.test(end)) {
+      const left = mins(end) - now;
+      if (left <= 0) { warn = hr.lastEntry && hr.close && now < mins(hr.close) ? 'Last entry has passed' : 'Closed now'; cls = 'late'; }
+      else if (left <= 90) { warn = `${hr.lastEntry ? 'Last entry' : 'Closes'} in ${left >= 60 ? '1 h ' + (left - 60) : left} min`; cls = 'late'; }
+    }
+  }
+  return { text: hr.text + (hr.confirmed ? '' : ' (not confirmed)'), warn, cls, confirmed: hr.confirmed };
+}
+function hoursEl(name, date, np) {
+  const l = hoursLine(name, date, np); if (!l) return null;
+  return h('span', { class: 'hrs' }, l.warn ? h('b', { class: l.cls }, l.warn + '. ') : null, l.text);
+}
+
 // ---------- shared pieces ----------
 function stopState(day, i, np) {
   if (!np || day.date !== np.date) return day.date < (np?.date || '') ? 'past' : '';
@@ -313,7 +342,9 @@ function timeline(day, np) {
       h('button', { class: 'stop', onclick: () => placeSheet(s.place, s) },
         s.optional ? h('span', { class: 'tag' }, 'Optional') : null,
         s.plan.replace(/^Optional:\s*/, ''),
-        h('span', { class: 'p' }, s.place + (s.getting ? ' · ' + s.getting : ''))));
+        h('span', { class: 'p' }, s.place + (s.getting ? ' · ' + s.getting : '')),
+        hoursEl(s.place, s.date || day.date, np),
+        s.by ? h('span', { class: 'by' }, 'Changed by ' + s.by) : null));
   }));
 }
 function hotelFor(date) { return D.hotels.find(x => x.checkIn <= date && date < x.checkOut); }
@@ -371,17 +402,20 @@ function renderToday() {
       h('h1', {}, day.title),
       wx ? h('div', { class: 'sub' }, svg('sun'), `${wx.place} ${wx.high} / ${wx.low} · ${wx.summary.toLowerCase()}`) : null),
     h('div', { class: 'wrap' },
+      cur && next ? h('button', { class: 'nowbar', onclick: () => placeSheet(cur.place, cur) },
+        h('span', { class: 'lab' }, 'Now'), h('span', { class: 'what' }, cur.plan.replace(/^Optional:\s*/, ''), hoursEl(cur.place, day.date, np))) : null,
       hero ? h('section', { class: 'next' },
         h('div', { class: 'lab' }, next ? 'Up next' : 'Now'),
         h('div', { class: 'time num' }, hero.time),
         h('h2', {}, hero.plan.replace(/^Optional:\s*/, '')),
         h('div', { class: 'where' }, hero.place + (hero.getting ? ' · ' + hero.getting : '')),
+        hoursEl(hero.place, day.date, np) ? h('p', { class: 'note' }, hoursEl(hero.place, day.date, np)) : null,
         hero.note ? h('p', { class: 'note' }, hero.note) : null,
         h('div', { class: 'acts' },
           ext(mapUrl(hero.place), 'btn pri', svg('pin'), 'Map'),
           ext(dirUrl(hero.place), 'btn', svg('dir'), 'Directions'),
           h('button', { class: 'btn', onclick: () => showDriver(hero.place) }, svg('van'), 'Show driver'))) : null,
-      h('div', { class: 'sec' }, "Today's plan", h('small', {}, 'Tap a stop for details')),
+      h('div', { class: 'sec' }, "Today's plan", h('small', {}, 'Times are a guide. Tap a stop for details')),
       timeline(day, np),
       dayFacts(day).flat().length ? [h('div', { class: 'sec' }, 'Good to know'), h('div', { class: 'facts' }, dayFacts(day))] : null,
       ht ? [h('div', { class: 'sec' }, 'Tonight'), hotelCard(ht, false)] : null,
