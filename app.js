@@ -1,6 +1,6 @@
 // Tabi: family trip companion. All trip content arrives encrypted and is unlocked by the key in the link.
 const $ = (s, r = document) => r.querySelector(s);
-const VERSION = 23;
+const VERSION = 24;
 const app = $('#app'), tabsEl = $('#tabs'), sheetRoot = $('#sheet-root');
 
 // ---------- tiny DOM helper ----------
@@ -155,7 +155,18 @@ function applyChange(c) {
 function rebuild() {
   D = JSON.parse(BASE);
   D.files ??= []; D.ideas ??= []; D.backups ??= []; D.config ??= {};
-  D.days.forEach(d => d.stops.forEach((st, i) => { st.key = `${d.id}:${i}`; }));
+  const all = [...remote, ...outbox.filter(o => !new Set(remote.map(r => r.id)).has(o.id))];
+  // A day can hold more than one version of its plan. The last pick anyone made wins, for the whole family.
+  for (const d of D.days) {
+    if (!d.versions?.length) continue;
+    const pick = all.filter(c => c.kind === 'dayPlan' && c.item === d.id).pop();
+    const v = d.versions.find(q => q.id === pick?.data?.v) || d.versions[0];
+    d.version = v.id; d.versionBy = pick && v.id === pick.data.v ? pick.who : '';
+    d.title = v.title || d.title; d.stops = v.stops;
+    d.stops.forEach((st) => { st.ver = v === d.versions[0] ? '' : v.id; });
+    if (v.drives) { const at = D.drives.findIndex(w => w.date === d.date); D.drives = D.drives.filter(w => w.date !== d.date); D.drives.splice(at < 0 ? D.drives.length : at, 0, ...v.drives); }
+  }
+  D.days.forEach(d => d.stops.forEach((st, i) => { st.key = st.ver ? `${d.id}~${st.ver}:${i}` : `${d.id}:${i}`; }));
   SH = { idea: {}, todo: {}, wishes: [], tasks: [], bookings: [] };
   SH.bookings = (D.bookings || []).map(b => ({ ...b, fixed: true }));
   const seen = new Set(remote.map(r => r.id));
@@ -477,6 +488,14 @@ function driveTile(d) {
     h('div', { class: 'tx' }, d.drive),
     d.watch ? h('div', { class: 'tw' }, d.watch) : null);
 }
+// Two versions of one day: a switch that changes the plan for everyone.
+function planSwitch(day) {
+  if (!day.versions?.length) return null;
+  return h('div', { class: 'pswitch' },
+    h('div', { class: 'pl' }, 'Plan for this day', day.versionBy ? h('span', {}, ` · picked by ${day.versionBy}`) : null),
+    h('div', { class: 'seg', role: 'group', 'aria-label': 'Plan for this day' }, day.versions.map(v => h('button', { 'aria-pressed': String(v.id === day.version),
+      onclick: () => { if (v.id === day.version) return; askWho(() => { emit('dayPlan', day.id, { v: v.id }); arrange = false; render(); toast(`Plan changed to "${v.label}" for everyone`); }); } }, v.label))));
+}
 function dayTiles(day) {
   const wx = D.weather.filter(w => w.date === day.date), dr = D.drives.filter(w => w.date === day.date);
   if (!wx.length && !dr.length) return null;
@@ -541,6 +560,7 @@ function renderToday() {
       h('div', { class: 'date' }, `${fmtDate(day.date)} · ${day.label}`),
       day.date.endsWith('-01-01') ? h('div', { class: 'greet' }, h('span', { lang: 'ja' }, '明けましておめでとう'), 'Happy New Year') : null,
       h('h1', {}, day.title),
+      planSwitch(day),
       routeStrip(day)),
     h('div', { class: 'wrap cols' }, h('div', { class: 'main' },
       cur && next ? h('button', { class: 'nowbar', onclick: () => placeSheet(cur.place, cur) },
@@ -592,7 +612,7 @@ function renderDays() {
   const ht = hotelFor(day.date);
   const backs = D.backups.filter(b => b.stops.some(s => s.date === day.date));
   return [strip, h('div', { class: 'wrap' },
-    h('div', { class: 'dayhead' }, h('div', { class: 'date' }, `${fmtDate(day.date)} · ${day.label}`), h('h1', {}, day.title),
+    h('div', { class: 'dayhead' }, h('div', { class: 'date' }, `${fmtDate(day.date)} · ${day.label}`), h('h1', {}, day.title), planSwitch(day),
       routeStrip(day), dayTiles(day)),
    h('div', { class: 'cols' }, h('div', { class: 'main' },
     h('div', { class: 'sec' }, 'The plan', h('button', { class: 'btn sm ' + (arrange ? 'ind' : 'ghost'), 'aria-pressed': String(arrange), onclick: () => { arrange = !arrange; render(); } }, svg(arrange ? 'x' : 'swap'), arrange ? 'Done' : 'Rearrange')),

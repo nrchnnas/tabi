@@ -581,3 +581,15 @@ b.late{color:var(--red)}
 /* sideways swipes on a day belong to the app, up and down to the page */
 #app.v-days,#app.v-today{touch-action:pan-y}
 #app.v-days .days,#app.v-days .chips{touch-action:pan-x}
+
+/* two versions of one day */
+.pswitch{margin:14px 0 2px}
+.pswitch .pl{font-size:12.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink3);margin-bottom:6px}
+.pswitch .pl span{text-transform:none;letter-spacing:0}
+.pswitch .seg{display:flex;gap:4px;padding:4px;border-radius:14px;background:rgba(20,28,55,.07);border:1px solid var(--line)}
+.pswitch .seg button{flex:1;min-height:44px;border:0;border-radius:10px;background:transparent;color:var(--ink2);font:600 15px/1.2 inherit;font-family:inherit;padding:8px 10px;cursor:pointer}
+.pswitch .seg button[aria-pressed="true"]{background:var(--ink);color:var(--paper);box-shadow:0 1px 3px rgba(0,0,0,.18)}
+.head .pswitch .pl{color:rgba(255,255,255,.62)}
+.head .pswitch .seg{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.16)}
+.head .pswitch .seg button{color:rgba(255,255,255,.8)}
+.head .pswitch .seg button[aria-pressed="true"]{background:#fffefb;color:#1b2540}
